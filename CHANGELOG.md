@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.0-beta.2 (2026-12-06)
+- **Native Windows Service Installer:** Replaced `sc.exe` subprocesses with native Win32 `ServiceManager` APIs (`CreateServiceW` / `StartServiceW` / `DeleteService`) so installing `LGCECCompanionService` works reliably from any folder with zero console window flashes.
+- **First-Launch Install / Portable Prompt:** Added an installer prompt on first launch from a download/temporary folder (`installer.rs`) suggesting `%LOCALAPPDATA%\Programs\LG-CEC-Companion\`, clearing the Windows Mark of the Web, and creating a Start Menu shortcut (or allowing portable mode).
+- **In-App Self-Updater:** Added GitHub Releases update checking and one-click self-update (`updater.rs`) in **Power & Triggers**, automatically stopping/restarting `LGCECCompanionService` if installed.
+- **Custom App & Tray Icon:** Added a custom monitor icon with stacked `ESP` / `CEC` text (`assets/icon.ico`, `assets/icon_32.rgba`) embedded in the Windows `.exe`, window titlebar, Start Menu shortcut, and system tray.
+
 ## v0.1.0-beta.1 (2026-12-06)
 - **Rust Rewrite:** Rebuilt the desktop companion app in Rust (`eframe`/`egui` + `tray-icon`), producing a single ~7.7 MB standalone executable with no Python runtime dependency.
 - **Embedded ESP8266 Flasher & Improv Wi-Fi:** Added a pure-Rust ESP8266 ROM bootloader flasher (`esp8266_flash.rs`), embedded `slwf-08-universal.bin` at compile time (`build.rs`), and fixed Improv Wi-Fi Serial packet framing (`improv.rs`).

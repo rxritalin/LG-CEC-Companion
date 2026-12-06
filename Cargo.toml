@@ -1,6 +1,6 @@
 [package]
 name = "lg-cec-companion"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 edition = "2021"
 description = "Cross-platform LG OLED TV power & input companion over HDMI-CEC via SMLIGHT SLWF-08"
 license = "MIT"
@@ -36,6 +36,9 @@ windows-sys = { version = "0.59", features = [
 
 [target.'cfg(not(windows))'.dependencies]
 libc = "0.2"
+
+[target.'cfg(windows)'.build-dependencies]
+winres = "0.1"
 
 [profile.release]
 opt-level = "z"

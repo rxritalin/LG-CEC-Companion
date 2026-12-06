@@ -34,6 +34,8 @@ pub struct AppConfig {
     pub check_state_before_send: bool,
     pub start_with_windows: bool,
     pub start_minimized: bool,
+    pub portable_mode: bool,
+    pub install_dir: String,
 }
 
 impl Default for AppConfig {
@@ -63,6 +65,8 @@ impl Default for AppConfig {
             check_state_before_send: true,
             start_with_windows: false,
             start_minimized: false,
+            portable_mode: false,
+            install_dir: String::new(),
         }
     }
 }

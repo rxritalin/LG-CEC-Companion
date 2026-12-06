@@ -172,57 +172,78 @@ fn run_elevated_self(arg: &str) -> Result<(), String> {
 }
 
 pub fn install_service_direct() -> Result<String, String> {
+    use windows_service::service::{
+        ServiceAccess, ServiceErrorControl, ServiceInfo, ServiceStartType, ServiceType,
+    };
+    use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
+
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let bin_path = format!("\"{}\" --service", exe.display());
 
     // Ensure shared config exists in ProgramData for the SYSTEM service
     let cfg = AppConfig::load();
     let _ = cfg.save_to(&AppConfig::service_config_path());
 
-    let _ = std::process::Command::new("sc.exe").args(["stop", SERVICE_NAME]).output();
-    let _ = std::process::Command::new("sc.exe").args(["delete", SERVICE_NAME]).output();
-    std::thread::sleep(Duration::from_millis(400));
+    let manager = ServiceManager::local_computer(
+        None::<&str>,
+        ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE,
+    )
+    .map_err(|e| format!("ServiceManager error: {e}"))?;
 
-    let out = std::process::Command::new("sc.exe")
-        .args([
-            "create",
-            SERVICE_NAME,
-            &format!("binPath= {bin_path}"),
-            "start= auto",
-            "DisplayName= LG-CEC-Companion Service",
-        ])
-        .output()
-        .map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).to_string());
+    // If it already exists, stop and delete it cleanly first
+    if let Ok(existing) = manager.open_service(
+        SERVICE_NAME,
+        ServiceAccess::STOP | ServiceAccess::DELETE | ServiceAccess::QUERY_STATUS,
+    ) {
+        let _ = existing.stop();
+        std::thread::sleep(Duration::from_millis(400));
+        let _ = existing.delete();
+        drop(existing);
+        std::thread::sleep(Duration::from_millis(400));
     }
 
-    let _ = std::process::Command::new("sc.exe")
-        .args(["description", SERVICE_NAME, "Wakes and sleeps LG OLED TV over HDMI-CEC via SLWF-08 before/after login."])
-        .output();
+    let service_info = ServiceInfo {
+        name: OsString::from(SERVICE_NAME),
+        display_name: OsString::from("LG-CEC-Companion Service"),
+        service_type: ServiceType::OWN_PROCESS,
+        start_type: ServiceStartType::AutoStart,
+        error_control: ServiceErrorControl::Normal,
+        executable_path: exe,
+        launch_arguments: vec![OsString::from("--service")],
+        dependencies: vec![],
+        account_name: None, // LocalSystem
+        account_password: None,
+    };
 
-    let start_out = std::process::Command::new("sc.exe")
-        .args(["start", SERVICE_NAME])
-        .output()
-        .map_err(|e| e.to_string())?;
-    if !start_out.status.success() {
-        return Err(String::from_utf8_lossy(&start_out.stdout).to_string());
-    }
+    let service = manager
+        .create_service(&service_info, ServiceAccess::CHANGE_CONFIG | ServiceAccess::START)
+        .map_err(|e| format!("CreateService failed: {e}"))?;
+
+    let _ = service.set_description(
+        "Wakes and sleeps LG/CEC TV over HDMI-CEC via SLWF-08 before and after Windows login.",
+    );
+
+    service
+        .start(&[] as &[&str])
+        .map_err(|e| format!("StartService failed: {e}"))?;
+
     Ok("Windows Service installed and started!".into())
 }
 
 pub fn uninstall_service_direct() -> Result<String, String> {
-    let _ = std::process::Command::new("sc.exe").args(["stop", SERVICE_NAME]).output();
+    use windows_service::service::ServiceAccess;
+    use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
+
+    let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
+        .map_err(|e| format!("ServiceManager error: {e}"))?;
+
+    let service = manager
+        .open_service(SERVICE_NAME, ServiceAccess::STOP | ServiceAccess::DELETE)
+        .map_err(|e| format!("OpenService failed: {e}"))?;
+
+    let _ = service.stop();
     std::thread::sleep(Duration::from_millis(400));
-    let out = std::process::Command::new("sc.exe")
-        .args(["delete", SERVICE_NAME])
-        .output()
-        .map_err(|e| e.to_string())?;
-    if out.status.success() {
-        Ok("Windows Service uninstalled.".into())
-    } else {
-        Err(String::from_utf8_lossy(&out.stdout).to_string())
-    }
+    service.delete().map_err(|e| format!("DeleteService failed: {e}"))?;
+    Ok("Windows Service uninstalled.".into())
 }
 
 pub fn request_install_service() -> Result<String, String> {

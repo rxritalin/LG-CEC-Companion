@@ -1,12 +1,15 @@
 use crate::config::AppConfig;
 use crate::controller::CompanionController;
 use crate::flasher::{flash_slwf08, generate_api_key, list_serial_ports, SerialPortInfo};
+use crate::installer::{default_install_dir, install_and_relaunch, should_prompt_install};
 use crate::platform::{
     is_run_at_startup_enabled, is_service_installed, request_install_service,
     request_uninstall_service, set_run_at_startup,
 };
 use crate::tray::TrayHandle;
+use crate::updater::{check_for_update, download_and_install_update, ReleaseInfo};
 use eframe::egui;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tray_icon::menu::MenuEvent;
@@ -46,6 +49,14 @@ pub struct CompanionApp {
     allow_quit: Arc<AtomicBool>,
     tray_thread_started: bool,
     service_installed: Arc<Mutex<bool>>,
+
+    show_install_modal: bool,
+    install_dir_input: String,
+    install_error: String,
+
+    available_update: Arc<Mutex<Option<ReleaseInfo>>>,
+    update_status: Arc<Mutex<String>>,
+    updating_now: Arc<Mutex<bool>>,
 }
 
 impl CompanionApp {
@@ -64,6 +75,22 @@ impl CompanionApp {
             let svc_flag = service_installed.clone();
             std::thread::spawn(move || {
                 *svc_flag.lock().unwrap() = is_service_installed();
+            });
+        }
+
+        let show_install_modal = should_prompt_install(&draft);
+        let install_dir_input = default_install_dir().to_string_lossy().to_string();
+
+        let available_update = Arc::new(Mutex::new(None));
+        let update_status = Arc::new(Mutex::new(String::new()));
+        {
+            let upd = available_update.clone();
+            let upd_st = update_status.clone();
+            std::thread::spawn(move || {
+                if let Ok(Some(rel)) = check_for_update() {
+                    *upd_st.lock().unwrap() = format!("Update available: {}", rel.tag_name);
+                    *upd.lock().unwrap() = Some(rel);
+                }
             });
         }
 
@@ -92,6 +119,12 @@ impl CompanionApp {
             allow_quit: Arc::new(AtomicBool::new(false)),
             tray_thread_started: false,
             service_installed,
+            show_install_modal,
+            install_dir_input,
+            install_error: String::new(),
+            available_update,
+            update_status,
+            updating_now: Arc::new(Mutex::new(false)),
         }
     }
 
@@ -246,6 +279,40 @@ impl eframe::App for CompanionApp {
             Tab::Connection => self.ui_connection(ui),
             Tab::Power => self.ui_power(ui, ctx),
         });
+
+        if self.show_install_modal {
+            egui::Window::new("Install LG-CEC-Companion?")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    ui.label("You are running LG-CEC-Companion from a temporary/download folder.");
+                    ui.label("Installing copies the app to a permanent folder and adds a Start Menu shortcut (recommended if you plan to use the Windows Service).");
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        ui.label("Install Folder:");
+                        ui.add(egui::TextEdit::singleline(&mut self.install_dir_input).desired_width(320.0));
+                    });
+                    if !self.install_error.is_empty() {
+                        ui.colored_label(egui::Color32::from_rgb(224, 108, 117), &self.install_error);
+                    }
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Install & Add Shortcut (Recommended)").clicked() {
+                            let target = PathBuf::from(self.install_dir_input.trim());
+                            if let Err(err) = install_and_relaunch(&target, &mut self.draft) {
+                                self.install_error = err;
+                            }
+                        }
+                        if ui.button("Run Portable (Don't Install)").clicked() {
+                            self.draft.portable_mode = true;
+                            let _ = self.draft.save();
+                            self.controller.update_config(self.draft.clone());
+                            self.show_install_modal = false;
+                        }
+                    });
+                });
+        }
     }
 }
 
@@ -545,8 +612,15 @@ impl CompanionApp {
                                     Ok(m) => *fb.lock().unwrap() = (m, true),
                                     Err(e) => *fb.lock().unwrap() = (e, false),
                                 }
-                                std::thread::sleep(std::time::Duration::from_millis(800));
-                                *svc_flag.lock().unwrap() = is_service_installed();
+                                for _ in 0..10 {
+                                    std::thread::sleep(std::time::Duration::from_millis(500));
+                                    let installed = is_service_installed();
+                                    *svc_flag.lock().unwrap() = installed;
+                                    if !installed {
+                                        *fb.lock().unwrap() = ("Windows Service uninstalled.".into(), true);
+                                        break;
+                                    }
+                                }
                             });
                         }
                     } else {
@@ -561,8 +635,15 @@ impl CompanionApp {
                                     Ok(m) => *fb.lock().unwrap() = (m, true),
                                     Err(e) => *fb.lock().unwrap() = (e, false),
                                 }
-                                std::thread::sleep(std::time::Duration::from_millis(800));
-                                *svc_flag.lock().unwrap() = is_service_installed();
+                                for _ in 0..10 {
+                                    std::thread::sleep(std::time::Duration::from_millis(500));
+                                    let installed = is_service_installed();
+                                    *svc_flag.lock().unwrap() = installed;
+                                    if installed {
+                                        *fb.lock().unwrap() = ("Windows Service installed and started!".into(), true);
+                                        break;
+                                    }
+                                }
                             });
                         }
                     }
@@ -576,6 +657,54 @@ impl CompanionApp {
                     };
                     ui.colored_label(col, msg);
                 }
+            }
+
+            ui.add_space(10.0);
+            ui.separator();
+            ui.add_space(6.0);
+            ui.label(egui::RichText::new(format!("App Updates (Current: v{})", env!("CARGO_PKG_VERSION"))).strong());
+            let upd_rel = self.available_update.lock().unwrap().clone();
+            let upd_st = self.update_status.lock().unwrap().clone();
+            let is_updating = *self.updating_now.lock().unwrap();
+            ui.horizontal(|ui| {
+                if ui.add_enabled(!is_updating, egui::Button::new("Check for Updates")).clicked() {
+                    let upd = self.available_update.clone();
+                    let st = self.update_status.clone();
+                    *st.lock().unwrap() = "Checking GitHub Releases...".into();
+                    std::thread::spawn(move || match check_for_update() {
+                        Ok(Some(rel)) => {
+                            *st.lock().unwrap() = format!("Update available: {}", rel.tag_name);
+                            *upd.lock().unwrap() = Some(rel);
+                        }
+                        Ok(None) => {
+                            *st.lock().unwrap() = "You are on the latest version.".into();
+                            *upd.lock().unwrap() = None;
+                        }
+                        Err(e) => {
+                            *st.lock().unwrap() = e;
+                        }
+                    });
+                }
+                if let Some(rel) = upd_rel {
+                    if ui
+                        .add_enabled(!is_updating, egui::Button::new(format!("Download & Install {}", rel.tag_name)))
+                        .clicked()
+                    {
+                        let st = self.update_status.clone();
+                        let flag = self.updating_now.clone();
+                        *flag.lock().unwrap() = true;
+                        *st.lock().unwrap() = format!("Downloading {}...", rel.tag_name);
+                        std::thread::spawn(move || {
+                            if let Err(e) = download_and_install_update(&rel) {
+                                *st.lock().unwrap() = e;
+                                *flag.lock().unwrap() = false;
+                            }
+                        });
+                    }
+                }
+            });
+            if !upd_st.is_empty() {
+                ui.label(upd_st);
             }
 
             ui.add_space(10.0);

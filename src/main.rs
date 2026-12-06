@@ -6,9 +6,11 @@ mod esp8266_flash;
 mod esphome_client;
 mod flasher;
 mod improv;
+mod installer;
 mod platform;
 mod tray;
 mod ui;
+mod updater;
 
 use clap::Parser;
 use config::AppConfig;
@@ -118,9 +120,10 @@ fn main() -> eframe::Result<()> {
     };
 
     let is_first_run = !AppConfig::default_path().exists();
+    let needs_install_prompt = installer::should_prompt_install(&config);
     let start_hidden = if cli.tray {
         true
-    } else if cli.show || is_first_run {
+    } else if cli.show || is_first_run || needs_install_prompt {
         false
     } else {
         config.start_minimized
@@ -178,8 +181,9 @@ fn main() -> eframe::Result<()> {
     let tray = tray::create_tray().ok();
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_inner_size([760.0, 600.0])
-            .with_min_inner_size([660.0, 500.0]),
+            .with_inner_size([760.0, 620.0])
+            .with_min_inner_size([660.0, 520.0])
+            .with_icon(tray::create_egui_icon()),
         ..Default::default()
     };
 

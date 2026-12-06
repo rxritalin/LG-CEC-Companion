@@ -16,46 +16,18 @@ pub struct TrayHandle {
     pub pause_item: MenuItem,
 }
 
+const ICON_32_RGBA: &[u8] = include_bytes!("../assets/icon_32.rgba");
+
 fn create_monitor_icon() -> Icon {
-    let w = 32u32;
-    let h = 32u32;
-    let mut rgba = vec![0u8; (w * h * 4) as usize];
+    Icon::from_rgba(ICON_32_RGBA.to_vec(), 32, 32).expect("valid icon RGBA")
+}
 
-    let mut set_px = |x: u32, y: u32, r: u8, g: u8, b: u8, a: u8| {
-        if x < w && y < h {
-            let idx = ((y * w + x) * 4) as usize;
-            rgba[idx] = r;
-            rgba[idx + 1] = g;
-            rgba[idx + 2] = b;
-            rgba[idx + 3] = a;
-        }
-    };
-
-    // Bezel
-    for y in 4..23 {
-        for x in 2..30 {
-            let is_border = y == 4 || y == 22 || x == 2 || x == 29;
-            if is_border {
-                set_px(x, y, 160, 175, 195, 255);
-            } else {
-                // Screen glow (green/teal OLED look)
-                set_px(x, y, 45, 175, 115, 255);
-            }
-        }
+pub fn create_egui_icon() -> eframe::egui::IconData {
+    eframe::egui::IconData {
+        rgba: ICON_32_RGBA.to_vec(),
+        width: 32,
+        height: 32,
     }
-    // Stand neck & base
-    for y in 23..27 {
-        for x in 14..18 {
-            set_px(x, y, 160, 175, 195, 255);
-        }
-    }
-    for y in 27..29 {
-        for x in 9..23 {
-            set_px(x, y, 160, 175, 195, 255);
-        }
-    }
-
-    Icon::from_rgba(rgba, w, h).expect("valid icon RGBA")
 }
 
 pub fn create_tray() -> Result<TrayHandle, String> {

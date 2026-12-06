@@ -31,14 +31,16 @@ LGTVCompanion pioneered seamless Windows power/display synchronization and OLED-
 ### 1. Hardware & TV Preparation
 1. Enable **SIMPLINK (HDMI-CEC)** on your LG TV:  
    **Settings → All Settings → General → External Devices → HDMI Settings → SIMPLINK (HDMI-CEC) → ON**
-2. Disconnect your LG TV from Wi-Fi and unplug Ethernet.
+   **The app utilizes standard HDMI-CEC specification opcodes, and should function on all CEC enabled TVs. Just ensure that CEC is enabled on your device.**
+2. Disconnect your LG TV from Wi-Fi and unplug Ethernet. (Optional)
 
 ### 2. Program Your SLWF-08
 1. Plug the **SLWF-08** into your computer via USB-C.
 2. Open **LG-CEC-Companion** and go to the **Setup & Flash Stick** tab.
 3. Select the detected USB serial port, enter your **2.4 GHz Wi-Fi name and password**, choose which HDMI port your PC/TV uses, and click **Program SLWF-08**.
+   **The app is designed to automatically put your device in to Flash Boot Mode, but if you receive an error communicating with the SLWF-08, you might need to do the following: Unplug the device's USB → Hold the FLH button on the device → Plug in the USB → Release the FLH button 1~2 seconds after reconnecting → Click the Program button again.**
 
 ### 3. Connect to Your LG TV
 1. Unplug the SLWF-08 from your computer and plug it into an HDMI port on your LG TV.
-2. Power the SLWF-08's USB-C port using an **external 5V USB wall charger** *(do not use the TV's USB port, as LG OLEDs cut USB power in standby and would prevent wake commands)*.
+2. Power the SLWF-08's USB-C port using an **external 5V USB wall charger** *(For LG OLED TV's do not use the TV's USB port, LG OLEDs cut USB power in standby and will prevent wake commands)*.
 3. Use **Test Connection** in the **SLWF-08 Connection** tab to verify communication.

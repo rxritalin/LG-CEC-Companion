@@ -1,8 +1,9 @@
 # LG-CEC-Companion
 
-A cross-platform desktop utility (**Windows**, **Zorin OS / Linux**, and **macOS**) that synchronizes your computer's power and display state with an **LG OLED TV** (C3, C4, C5, and other SIMPLINK-compatible models) over **HDMI-CEC** using an **SMLIGHT SLWF-08** ESP8266 controller.
+A cross-platform desktop utility (**Windows**, **Linux**, and **macOS**) that synchronizes your computer's power and display state with an **HDTV** over **HDMI-CEC** using an **SMLIGHT SLWF-08** ESP8266 controller.
 
-By moving control from LG's built-in network API to an external HDMI-CEC dongle, you can **completely disconnect your LG TV from Wi-Fi and Ethernet** while keeping automatic PC wake/sleep behavior and OLED-safe standby (allowing pixel-refresh cycles to run normally).
+For those that use an HDTV as a computer monitor, this allows for standard monitor like control of the HDTV's power state. 
+For uses of LG TV's this allows you to cut off LG's invasive snooping by completely disconnecting the TV from your network while still being able to control the TVs power state. This is accomplished by moving control from LG's built-in network API to an external HDMI-CEC dongle, you can **completely disconnect your LG TV from Wi-Fi and Ethernet** while keeping automatic PC wake/sleep behavior and OLED-safe standby (allowing pixel-refresh cycles to run normally).
 
 ---
 

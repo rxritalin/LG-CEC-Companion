@@ -1,0 +1,165 @@
+# Universal pre-compiled ESPHome firmware for SMLIGHT SLWF-08 (ESP8266 / ESP-12F).
+# Uses Improv Wi-Fi over Serial + Captive Portal so end-users never need to compile code.
+
+esphome:
+  name: slwf-08-lg-cec
+  friendly_name: "LG CEC Controller"
+
+esp8266:
+  board: esp12e
+
+wifi:
+  ap:
+    ssid: "SLWF08-CEC-Setup"
+
+captive_portal:
+
+# Required for improv_serial
+logger:
+  level: INFO
+
+# Allows LG-CEC-Companion to send Wi-Fi credentials over USB serial right after flashing
+improv_serial:
+
+# Optional Home Assistant native API (never reboots if HA is not present)
+api:
+  reboot_timeout: 0s
+
+ota:
+  platform: esphome
+
+# Direct HTTP REST API used by LG-CEC-Companion on Windows / macOS / Zorin OS
+web_server:
+  port: 80
+  version: 2
+
+hdmi_cec:
+  id: cec_bus
+  pin: GPIO14
+  address: 0x4
+  physical_address: 0x1000
+  osd_name: "PC CEC"
+  promiscuous_mode: true
+  on_message:
+    - source: 0x0
+      opcode: 0x90
+      observe_only: true
+      then:
+        - lambda: |-
+            if (data.size() >= 1) {
+              uint8_t status = data[0];
+              if (status == 0x00 || status == 0x02) {
+                id(tv_power).publish_state(true);
+              } else if (status == 0x01 || status == 0x03) {
+                id(tv_power).publish_state(false);
+              }
+            }
+    - opcode: 0x36
+      observe_only: true
+      then:
+        - binary_sensor.template.publish:
+            id: tv_power
+            state: false
+    - source: 0x0
+      opcode: 0x86
+      observe_only: true
+      then:
+        - binary_sensor.template.publish:
+            id: tv_power
+            state: true
+
+binary_sensor:
+  - platform: template
+    id: tv_power
+    name: "LG TV Power"
+    device_class: power
+  - platform: status
+    name: "SLWF-08 Status"
+
+interval:
+  - interval: 30s
+    then:
+      - hdmi_cec.send:
+          destination: 0x0
+          data: [0x8F]
+
+button:
+  - platform: template
+    id: tv_power_on
+    name: "TV Power On"
+    on_press:
+      - hdmi_cec.send:
+          destination: 0x0
+          data: [0x04]
+      - delay: 100ms
+      - hdmi_cec.send:
+          destination: 0x0
+          data: [0x44, 0x6D]
+      - delay: 300ms
+      - hdmi_cec.send:
+          destination: 0x0
+          data: [0x45]
+      - delay: 500ms
+      - hdmi_cec.send:
+          destination: 0x0
+          data: [0x8F]
+  - platform: template
+    id: tv_standby
+    name: "TV Standby"
+    on_press:
+      - hdmi_cec.send:
+          destination: 0x0
+          data: [0x36]
+      - delay: 500ms
+      - hdmi_cec.send:
+          destination: 0x0
+          data: [0x8F]
+  - platform: template
+    id: poll_tv_power
+    name: "Poll TV Power"
+    on_press:
+      - hdmi_cec.send:
+          destination: 0x0
+          data: [0x8F]
+  - platform: template
+    id: tv_input_hdmi_1
+    name: "TV Input HDMI 1"
+    on_press:
+      - hdmi_cec.send:
+          destination: 0xF
+          data: [0x82, 0x10, 0x00]
+  - platform: template
+    id: tv_input_hdmi_2
+    name: "TV Input HDMI 2"
+    on_press:
+      - hdmi_cec.send:
+          destination: 0xF
+          data: [0x82, 0x20, 0x00]
+  - platform: template
+    id: tv_input_hdmi_3
+    name: "TV Input HDMI 3"
+    on_press:
+      - hdmi_cec.send:
+          destination: 0xF
+          data: [0x82, 0x30, 0x00]
+  - platform: template
+    id: tv_input_hdmi_4
+    name: "TV Input HDMI 4"
+    on_press:
+      - hdmi_cec.send:
+          destination: 0xF
+          data: [0x82, 0x40, 0x00]
+
+switch:
+  - platform: template
+    id: lg_tv_switch
+    name: "LG TV"
+    lambda: |-
+      if (id(tv_power).has_state()) {
+        return id(tv_power).state;
+      }
+      return {};
+    turn_on_action:
+      - button.press: tv_power_on
+    turn_off_action:
+      - button.press: tv_standby

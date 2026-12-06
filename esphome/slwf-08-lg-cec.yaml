@@ -1,0 +1,201 @@
+# ESPHome configuration for SMLIGHT SLWF-08 (ESP8266 / ESP-12F HDMI-CEC Controller)
+# Designed for LG-CEC-Companion (direct LAN HTTP control from PC) + optional Home Assistant native API.
+#
+# IMPORTANT HARDWARE NOTE:
+# Power the SLWF-08 via an external 5V USB-C power adapter, NOT the LG TV's USB port.
+# LG OLED TVs cut USB power in standby, which would prevent the SLWF-08 from waking the TV.
+
+esphome:
+  name: slwf-08-lg-cec
+  friendly_name: "LG C4 CEC Controller"
+
+esp8266:
+  board: esp12e
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  # Optional: assign a static IP for fastest/most reliable PC connection
+  # manual_ip:
+  #   static_ip: 192.168.1.150
+  #   gateway: 192.168.1.1
+  #   subnet: 255.255.255.0
+
+  ap:
+    ssid: "SLWF08-CEC-Fallback"
+    password: !secret fallback_ap_password
+
+captive_portal:
+
+logger:
+  level: INFO
+
+# Native API for Home Assistant (optional bonus automations).
+# reboot_timeout: 0s ensures the SLWF-08 never reboots if HA is offline/unavailable.
+api:
+  encryption:
+    key: !secret api_encryption_key
+  reboot_timeout: 0s
+
+ota:
+  platform: esphome
+  password: !secret ota_password
+
+# Built-in HTTP REST API used directly by LG-CEC-Companion on your Windows PC.
+web_server:
+  port: 80
+  version: 2
+  # Optional HTTP Basic Auth (uncomment if you want to require credentials on LAN)
+  # auth:
+  #   username: !secret web_username
+  #   password: !secret web_password
+
+# HDMI-CEC bus on SLWF-08 (GPIO14)
+hdmi_cec:
+  id: cec_bus
+  pin: GPIO14
+  address: 0x4               # Playback Device 1
+  physical_address: 0x1000   # Default HDMI 1 (1.0.0.0) - adjust to match the port SLWF-08 is plugged into
+  osd_name: "PC CEC"
+  promiscuous_mode: true
+  on_message:
+    # TV -> Report Power Status (0x90): 0x00=On, 0x01=Standby, 0x02=In transition Standby->On, 0x03=On->Standby
+    - source: 0x0
+      opcode: 0x90
+      observe_only: true
+      then:
+        - lambda: |-
+            if (data.size() >= 1) {
+              uint8_t status = data[0];
+              if (status == 0x00 || status == 0x02) {
+                id(tv_power).publish_state(true);
+              } else if (status == 0x01 || status == 0x03) {
+                id(tv_power).publish_state(false);
+              }
+            }
+
+    # Broadcast Standby (0x36) from TV or any device
+    - opcode: 0x36
+      observe_only: true
+      then:
+        - binary_sensor.template.publish:
+            id: tv_power
+            state: false
+
+    # TV Set Stream Path (0x86) or Routing Change (0x80) usually means TV is awake
+    - source: 0x0
+      opcode: 0x86
+      observe_only: true
+      then:
+        - binary_sensor.template.publish:
+            id: tv_power
+            state: true
+
+# Track TV power state (updated by CEC bus messages + periodic poll)
+binary_sensor:
+  - platform: template
+    id: tv_power
+    name: "LG TV Power"
+    device_class: power
+
+  - platform: status
+    name: "SLWF-08 Status"
+
+# Periodically ask TV for its power status so physical remote usage stays in sync
+interval:
+  - interval: 30s
+    then:
+      - hdmi_cec.send:
+          destination: 0x0
+          data: [0x8F] # Give Device Power Status
+
+# Buttons exposed over HTTP REST (/button/<id>/press) and Home Assistant
+button:
+  - platform: template
+    id: tv_power_on
+    name: "TV Power On"
+    on_press:
+      # Image View On (0x04) + User Control Pressed: Power On (0x44, 0x6D) + Released (0x45)
+      - hdmi_cec.send:
+          destination: 0x0
+          data: [0x04]
+      - delay: 100ms
+      - hdmi_cec.send:
+          destination: 0x0
+          data: [0x44, 0x6D]
+      - delay: 300ms
+      - hdmi_cec.send:
+          destination: 0x0
+          data: [0x45]
+      - delay: 500ms
+      - hdmi_cec.send:
+          destination: 0x0
+          data: [0x8F] # Poll power status to confirm
+
+  - platform: template
+    id: tv_standby
+    name: "TV Standby"
+    on_press:
+      - hdmi_cec.send:
+          destination: 0x0
+          data: [0x36] # Standby
+      - delay: 500ms
+      - hdmi_cec.send:
+          destination: 0x0
+          data: [0x8F]
+
+  - platform: template
+    id: poll_tv_power
+    name: "Poll TV Power"
+    on_press:
+      - hdmi_cec.send:
+          destination: 0x0
+          data: [0x8F]
+
+  # Active Source (0x82) switches TV input to the corresponding HDMI port
+  - platform: template
+    id: tv_input_hdmi_1
+    name: "TV Input HDMI 1"
+    on_press:
+      - hdmi_cec.send:
+          destination: 0xF
+          data: [0x82, 0x10, 0x00]
+
+  - platform: template
+    id: tv_input_hdmi_2
+    name: "TV Input HDMI 2"
+    on_press:
+      - hdmi_cec.send:
+          destination: 0xF
+          data: [0x82, 0x20, 0x00]
+
+  - platform: template
+    id: tv_input_hdmi_3
+    name: "TV Input HDMI 3"
+    on_press:
+      - hdmi_cec.send:
+          destination: 0xF
+          data: [0x82, 0x30, 0x00]
+
+  - platform: template
+    id: tv_input_hdmi_4
+    name: "TV Input HDMI 4"
+    on_press:
+      - hdmi_cec.send:
+          destination: 0xF
+          data: [0x82, 0x40, 0x00]
+
+# Convenient Switch entity for Home Assistant dashboards/automations
+switch:
+  - platform: template
+    id: lg_tv_switch
+    name: "LG TV"
+    lambda: |-
+      if (id(tv_power).has_state()) {
+        return id(tv_power).state;
+      }
+      return {};
+    turn_on_action:
+      - button.press: tv_power_on
+    turn_off_action:
+      - button.press: tv_standby

@@ -1,0 +1,21 @@
+# Build / compiled artifacts
+/target/
+/dist/
+/build/
+*.spec
+/firmware/*.bin
+
+# ESPHome local build cache & user secrets
+.esphome/
+esphome/.esphome/
+esphome/secrets.yaml
+
+# Python / IDE
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+.agents/

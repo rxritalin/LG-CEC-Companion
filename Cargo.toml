@@ -1,0 +1,42 @@
+[package]
+name = "lg-cec-companion"
+version = "0.1.0"
+edition = "2021"
+description = "Cross-platform LG OLED TV power & input companion over HDMI-CEC via SMLIGHT SLWF-08"
+license = "MIT"
+
+[dependencies]
+eframe = "0.29"
+tray-icon = "0.19"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+directories = "5"
+serialport = "4"
+espflash = { version = "3", default-features = false, features = ["serialport"] }
+chrono = "0.4"
+clap = { version = "4", features = ["derive"] }
+rand = "0.8"
+base64 = "0.22"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_System_Power",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_UI_Input_KeyboardAndMouse",
+] }
+
+[target.'cfg(not(windows))'.dependencies]
+libc = "0.2"
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true

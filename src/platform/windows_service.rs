@@ -138,11 +138,12 @@ fn service_main(_arguments: Vec<OsString>) {
 }
 
 pub fn is_service_installed() -> bool {
-    std::process::Command::new("sc.exe")
-        .args(["query", SERVICE_NAME])
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+    use windows_service::service::ServiceAccess;
+    use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
+    let Ok(manager) = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT) else {
+        return false;
+    };
+    manager.open_service(SERVICE_NAME, ServiceAccess::QUERY_STATUS).is_ok()
 }
 
 fn run_elevated_self(arg: &str) -> Result<(), String> {

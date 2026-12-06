@@ -45,6 +45,7 @@ pub struct CompanionApp {
     applied_initial_visibility: bool,
     allow_quit: Arc<AtomicBool>,
     tray_thread_started: bool,
+    service_installed: Arc<Mutex<bool>>,
 }
 
 impl CompanionApp {
@@ -58,6 +59,13 @@ impl CompanionApp {
         let idle_str = draft.idle_timeout_minutes.to_string();
         let debounce_str = draft.debounce_seconds.to_string();
         let serial_ports = list_serial_ports();
+        let service_installed = Arc::new(Mutex::new(false));
+        {
+            let svc_flag = service_installed.clone();
+            std::thread::spawn(move || {
+                *svc_flag.lock().unwrap() = is_service_installed();
+            });
+        }
 
         Self {
             controller,
@@ -83,6 +91,7 @@ impl CompanionApp {
             applied_initial_visibility: false,
             allow_quit: Arc::new(AtomicBool::new(false)),
             tray_thread_started: false,
+            service_installed,
         }
     }
 
@@ -198,7 +207,7 @@ impl eframe::App for CompanionApp {
         egui::TopBottomPanel::top("header").show(ctx, |ui| {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                ui.heading("LG-CEC-Companion");
+                ui.heading(format!("LG-CEC-Companion v{}", env!("CARGO_PKG_VERSION")));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let st = self.controller.state.lock().unwrap().clone();
                     let (label, color) = if st.paused {
@@ -523,31 +532,50 @@ impl CompanionApp {
                 ui.separator();
                 ui.add_space(6.0);
                 ui.label(egui::RichText::new("Windows Service (Wakes TV at Login Screen)").strong());
-                let svc_installed = is_service_installed();
+                let svc_installed = *self.service_installed.lock().unwrap();
                 ui.horizontal(|ui| {
                     if svc_installed {
                         ui.colored_label(egui::Color32::from_rgb(103, 213, 152), "Service Status: Installed");
                         if ui.button("Uninstall Service").clicked() {
-                            let res = request_uninstall_service();
-                            let mut fb = self.conn_feedback.lock().unwrap();
-                            match res {
-                                Ok(m) => *fb = (m, true),
-                                Err(e) => *fb = (e, false),
-                            }
+                            let fb = self.conn_feedback.clone();
+                            let svc_flag = self.service_installed.clone();
+                            std::thread::spawn(move || {
+                                let res = request_uninstall_service();
+                                match res {
+                                    Ok(m) => *fb.lock().unwrap() = (m, true),
+                                    Err(e) => *fb.lock().unwrap() = (e, false),
+                                }
+                                std::thread::sleep(std::time::Duration::from_millis(800));
+                                *svc_flag.lock().unwrap() = is_service_installed();
+                            });
                         }
                     } else {
                         ui.colored_label(egui::Color32::from_rgb(224, 168, 75), "Service Status: Not Installed");
                         if ui.button("Install & Start Service (Recommended)").clicked() {
                             self.save_draft();
-                            let res = request_install_service();
-                            let mut fb = self.conn_feedback.lock().unwrap();
-                            match res {
-                                Ok(m) => *fb = (m, true),
-                                Err(e) => *fb = (e, false),
-                            }
+                            let fb = self.conn_feedback.clone();
+                            let svc_flag = self.service_installed.clone();
+                            std::thread::spawn(move || {
+                                let res = request_install_service();
+                                match res {
+                                    Ok(m) => *fb.lock().unwrap() = (m, true),
+                                    Err(e) => *fb.lock().unwrap() = (e, false),
+                                }
+                                std::thread::sleep(std::time::Duration::from_millis(800));
+                                *svc_flag.lock().unwrap() = is_service_installed();
+                            });
                         }
                     }
                 });
+                let (msg, ok) = self.conn_feedback.lock().unwrap().clone();
+                if !msg.is_empty() {
+                    let col = if ok {
+                        egui::Color32::from_rgb(103, 213, 152)
+                    } else {
+                        egui::Color32::from_rgb(224, 108, 117)
+                    };
+                    ui.colored_label(col, msg);
+                }
             }
 
             ui.add_space(10.0);

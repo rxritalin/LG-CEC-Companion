@@ -1,6 +1,6 @@
 [package]
 name = "lg-cec-companion"
-version = "0.1.0"
+version = "0.1.0-beta.1"
 edition = "2021"
 description = "Cross-platform LG OLED TV power & input companion over HDMI-CEC via SMLIGHT SLWF-08"
 license = "MIT"

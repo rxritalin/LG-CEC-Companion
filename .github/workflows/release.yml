@@ -6,6 +6,9 @@ on:
     tags:
       - "v*"
 
+permissions:
+  contents: write
+
 jobs:
   build-firmware:
     runs-on: ubuntu-latest
@@ -31,13 +34,13 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            artifact_name: LG-CEC-Companion-Windows
+            artifact_name: LG-CEC-Companion-Windows-x64.exe
             bin_name: lg-cec-companion.exe
           - os: ubuntu-24.04
-            artifact_name: LG-CEC-Companion-Linux-Zorin
+            artifact_name: LG-CEC-Companion-Linux-Zorin-x64
             bin_name: lg-cec-companion
           - os: macos-latest
-            artifact_name: LG-CEC-Companion-macOS
+            artifact_name: LG-CEC-Companion-macOS-arm64
             bin_name: lg-cec-companion
     runs-on: ${{ matrix.os }}
     steps:
@@ -54,13 +57,29 @@ jobs:
           sudo apt-get install -y libudev-dev libgtk-3-dev libayatana-appindicator3-dev libxdo-dev pkg-config
       - name: Build release binary
         run: cargo build --release
-      - name: Package release folder
+      - name: Stage release binary
         shell: bash
         run: |
-          mkdir -p dist/firmware
-          cp target/release/${{ matrix.bin_name }} dist/
-          cp firmware/slwf-08-universal.bin dist/firmware/
+          mkdir -p dist
+          cp target/release/${{ matrix.bin_name }} dist/${{ matrix.artifact_name }}
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact_name }}
-          path: dist/
+          path: dist/${{ matrix.artifact_name }}
+
+  publish-release:
+    needs: build-apps
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref, '-beta') || contains(github.ref, '-rc') }}
+          files: release-assets/*

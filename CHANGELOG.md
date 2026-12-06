@@ -1,0 +1,9 @@
+# Changelog
+
+## v0.1.0-beta.1 (2026-12-06)
+- **Rust Rewrite:** Rebuilt the desktop companion app in Rust (`eframe`/`egui` + `tray-icon`), producing a single ~7.7 MB standalone executable with no Python runtime dependency.
+- **Embedded ESP8266 Flasher & Improv Wi-Fi:** Added a pure-Rust ESP8266 ROM bootloader flasher (`esp8266_flash.rs`), embedded `slwf-08-universal.bin` at compile time (`build.rs`), and fixed Improv Wi-Fi Serial packet framing (`improv.rs`).
+- **Windows Service (Pre-Login Wake):** Added `LGCECCompanionService` (`--service`, `--install-service`, `--uninstall-service`) with shared `ProgramData` config so the TV wakes at the Windows Login Screen before any user logs in.
+- **ESPHome 2026 Compatibility:** Updated `esphome_client.rs` and `config.rs` to use URL-encoded entity names (`LG TV Power`, `TV Power On`, `TV Standby`, `TV Input HDMI 1-4`).
+- **Expanded HDMI-CEC Remote & Home Assistant Controls:** Added Volume Up/Down/Mute, Back, Select/OK, D-Pad (Up/Down/Left/Right), Menu/Settings, TV Input Select, Info, Channel Up/Down/Previous, Number Keys 0–9, Media Playback (Play/Pause/Stop/Rewind/FF/Next/Prev), Color buttons, Broadcast Standby All, **5 persistent Favorite Channel slots**, and Home Assistant `api` actions (`tune_channel`, `send_cec_key`, `send_raw_cec`)—keeping ESP8266 usage at 40.9% RAM / 41.3% Flash.
+- **UI & Tray Fixes:** Fixed system tray menu handling on a dedicated background thread, added Win32 window restore (`ShowWindow`/`SetForegroundWindow`), and fixed UI freezing in the **Power & Triggers** tab by querying service status asynchronously via native Win32 SCM APIs.

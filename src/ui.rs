@@ -1,6 +1,9 @@
 use crate::config::AppConfig;
 use crate::controller::CompanionController;
-use crate::flasher::{flash_slwf08, generate_api_key, list_serial_ports, SerialPortInfo};
+use crate::flasher::{
+    export_firmware_bin, flash_slwf08, generate_api_key, list_serial_ports, ota_update_slwf08,
+    SerialPortInfo,
+};
 use crate::installer::{default_install_dir, install_and_relaunch, should_prompt_install};
 use crate::platform::{
     is_run_at_startup_enabled, is_service_installed, request_install_service,
@@ -553,6 +556,23 @@ impl CompanionApp {
                 }
                 if ui.button("Save Settings").clicked() {
                     self.save_draft();
+                }
+                if ui.button("Update Stick Firmware (OTA)").clicked() {
+                    self.save_draft();
+                    let cfg = self.draft.clone();
+                    let fb = self.conn_feedback.clone();
+                    *fb.lock().unwrap() = ("Uploading firmware OTA to SLWF-08...".into(), true);
+                    std::thread::spawn(move || match ota_update_slwf08(&cfg) {
+                        Ok(m) => *fb.lock().unwrap() = (m, true),
+                        Err(e) => *fb.lock().unwrap() = (e, false),
+                    });
+                }
+                if ui.button("Export Firmware (.bin)").clicked() {
+                    let mut fb = self.conn_feedback.lock().unwrap();
+                    match export_firmware_bin() {
+                        Ok(path) => *fb = (format!("Exported firmware to {}", path.display()), true),
+                        Err(e) => *fb = (e, false),
+                    }
                 }
             });
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.1.0-beta.3 (2026-12-06)
+- **In-App OTA Firmware Updater:** Added **Update Stick Firmware (OTA)** in the **SLWF-08 Connection** tab to upload the embedded universal firmware directly to the SLWF-08 over Wi-Fi (`POST /update`), plus **Export Firmware (.bin)** to save `slwf-08-universal.bin` to `Downloads`.
+
 ## v0.1.0-beta.2 (2026-12-06)
 - **Native Windows Service Installer:** Replaced `sc.exe` subprocesses with native Win32 `ServiceManager` APIs (`CreateServiceW` / `StartServiceW` / `DeleteService`) so installing `LGCECCompanionService` works reliably from any folder with zero console window flashes.
 - **First-Launch Install / Portable Prompt:** Added an installer prompt on first launch from a download/temporary folder (`installer.rs`) suggesting `%LOCALAPPDATA%\Programs\LG-CEC-Companion\`, clearing the Windows Mark of the Web, and creating a Start Menu shortcut (or allowing portable mode).

@@ -1,6 +1,6 @@
 [package]
 name = "lg-cec-companion"
-version = "0.1.0-beta.2"
+version = "0.1.0-beta.3"
 edition = "2021"
 description = "Cross-platform LG OLED TV power & input companion over HDMI-CEC via SMLIGHT SLWF-08"
 license = "MIT"
@@ -8,7 +8,7 @@ license = "MIT"
 [dependencies]
 eframe = "0.29"
 tray-icon = "0.19"
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "multipart", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 directories = "5"

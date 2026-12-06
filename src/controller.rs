@@ -220,7 +220,8 @@ impl CompanionController {
         }
         match event {
             PowerEvent::DisplayOn if cfg.wake_on_display_on => {
-                self.wake_tv("OS Display On", false);
+                // Always send Wake on DisplayOn in case tv_power sensor lagged behind deep standby
+                self.wake_tv("OS Display On", true);
             }
             PowerEvent::DisplayOff if cfg.sleep_on_display_off => {
                 self.sleep_tv("OS Display Off", false);
@@ -229,7 +230,7 @@ impl CompanionController {
                 self.sleep_tv("PC Suspend / Sleep", false);
             }
             PowerEvent::Resume if cfg.wake_on_resume => {
-                self.wake_tv("PC Resume", false);
+                self.wake_tv("PC Resume", true);
             }
             PowerEvent::Shutdown if cfg.sleep_on_shutdown => {
                 self.sleep_tv("PC Shutdown / Logoff", true);

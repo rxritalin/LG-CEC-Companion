@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.0-beta.4 (2026-12-06)
+- **Windows Service Display Wake Fix:** Registered `GUID_CONSOLE_DISPLAY_STATE` via `RegisterPowerSettingNotification(..., DEVICE_NOTIFY_SERVICE_HANDLE)` inside `LGCECCompanionService` so the service reliably receives Windows monitor sleep/wake events.
+- **Shared Config Permissions:** Granted `Users` Modify permissions on `C:\ProgramData\LG-CEC-Companion` during service installation so non-admin GUI saves always sync to the service config.
+- **Reliable Wake & Fallback:** Always send CEC Wake on `DisplayOn` / `Resume` events (avoiding skipped wakes from stale sensor state), and fall back to the GUI/tray power listener if the Windows Service is stopped.
+
 ## v0.1.0-beta.3 (2026-12-06)
 - **In-App OTA Firmware Updater:** Added **Update Stick Firmware (OTA)** in the **SLWF-08 Connection** tab to upload the embedded universal firmware directly to the SLWF-08 over Wi-Fi (`POST /update`), plus **Export Firmware (.bin)** to save `slwf-08-universal.bin` to `Downloads`.
 

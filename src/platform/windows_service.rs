@@ -1,6 +1,8 @@
 use crate::config::AppConfig;
 use crate::controller::{CompanionController, PowerEvent};
 use std::ffi::OsString;
+use std::os::windows::io::AsRawHandle;
+use std::os::windows::process::CommandExt;
 use std::sync::mpsc;
 use std::time::Duration;
 use windows_service::service::{
@@ -9,8 +11,22 @@ use windows_service::service::{
 };
 use windows_service::service_control_handler::{self, ServiceControlHandlerResult};
 use windows_service::{define_windows_service, service_dispatcher};
+use windows_sys::core::GUID;
+use windows_sys::Win32::Foundation::HANDLE;
+use windows_sys::Win32::System::Power::{
+    RegisterPowerSettingNotification, UnregisterPowerSettingNotification,
+};
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
+
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const DEVICE_NOTIFY_SERVICE_HANDLE: u32 = 0x0000_0001;
+const GUID_CONSOLE_DISPLAY_STATE: GUID = GUID {
+    data1: 0x6FE69556,
+    data2: 0x704A,
+    data3: 0x47A0,
+    data4: [0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47],
+};
 
 pub const SERVICE_NAME: &str = "LGCECCompanionService";
 
@@ -92,6 +108,14 @@ fn service_main(_arguments: Vec<OsString>) {
         return;
     };
 
+    let power_notify = unsafe {
+        RegisterPowerSettingNotification(
+            handle.as_raw_handle() as HANDLE,
+            &GUID_CONSOLE_DISPLAY_STATE,
+            DEVICE_NOTIFY_SERVICE_HANDLE,
+        )
+    };
+
     let _ = handle.set_service_status(ServiceStatus {
         service_type: ServiceType::OWN_PROCESS,
         current_state: ServiceState::Running,
@@ -126,6 +150,12 @@ fn service_main(_arguments: Vec<OsString>) {
         }
     }
 
+    if power_notify != 0 {
+        unsafe {
+            UnregisterPowerSettingNotification(power_notify);
+        }
+    }
+
     let _ = handle.set_service_status(ServiceStatus {
         service_type: ServiceType::OWN_PROCESS,
         current_state: ServiceState::Stopped,
@@ -144,6 +174,20 @@ pub fn is_service_installed() -> bool {
         return false;
     };
     manager.open_service(SERVICE_NAME, ServiceAccess::QUERY_STATUS).is_ok()
+}
+
+pub fn is_service_running() -> bool {
+    use windows_service::service::{ServiceAccess, ServiceState};
+    use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
+    let Ok(manager) = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT) else {
+        return false;
+    };
+    let Ok(svc) = manager.open_service(SERVICE_NAME, ServiceAccess::QUERY_STATUS) else {
+        return false;
+    };
+    svc.query_status()
+        .map(|s| s.current_state == ServiceState::Running)
+        .unwrap_or(false)
 }
 
 fn run_elevated_self(arg: &str) -> Result<(), String> {
@@ -179,9 +223,25 @@ pub fn install_service_direct() -> Result<String, String> {
 
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
 
-    // Ensure shared config exists in ProgramData for the SYSTEM service
-    let cfg = AppConfig::load();
-    let _ = cfg.save_to(&AppConfig::service_config_path());
+    // Ensure shared config exists in ProgramData and is writable by standard users
+    let svc_cfg_path = AppConfig::service_config_path();
+    if !svc_cfg_path.is_file() {
+        let cfg = AppConfig::load();
+        let _ = cfg.save_to(&svc_cfg_path);
+    }
+    if let Some(svc_dir) = svc_cfg_path.parent() {
+        let _ = std::fs::create_dir_all(svc_dir);
+        let _ = std::process::Command::new("icacls.exe")
+            .args([
+                &svc_dir.to_string_lossy().to_string(),
+                "/grant",
+                "*S-1-5-32-545:(OI)(CI)M",
+                "/T",
+                "/Q",
+            ])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+    }
 
     let manager = ServiceManager::local_computer(
         None::<&str>,
@@ -247,6 +307,10 @@ pub fn uninstall_service_direct() -> Result<String, String> {
 }
 
 pub fn request_install_service() -> Result<String, String> {
+    // Save current user config to ProgramData before elevating (if writable)
+    let cfg = AppConfig::load();
+    let _ = cfg.save_to(&AppConfig::service_config_path());
+
     if install_service_direct().is_ok() {
         return Ok("Windows Service installed and started!".into());
     }

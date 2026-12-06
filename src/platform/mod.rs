@@ -47,12 +47,16 @@ pub struct PowerListenerHandle(#[allow(dead_code)] imp::ListenerHandle);
 
 #[cfg(target_os = "windows")]
 pub use windows_service::{
-    install_service_direct, is_service_installed, request_install_service,
+    install_service_direct, is_service_installed, is_service_running, request_install_service,
     request_uninstall_service, run_windows_service, uninstall_service_direct,
 };
 
 #[cfg(not(target_os = "windows"))]
 pub fn is_service_installed() -> bool {
+    false
+}
+#[cfg(not(target_os = "windows"))]
+pub fn is_service_running() -> bool {
     false
 }
 #[cfg(not(target_os = "windows"))]

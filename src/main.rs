@@ -130,9 +130,9 @@ fn main() -> eframe::Result<()> {
     };
 
     let controller = CompanionController::new(config.clone());
-    let service_active = platform::is_service_installed();
+    let service_active = platform::is_service_running();
     if service_active {
-        controller.log("Windows Service is installed — service handles boot/sleep/wake events.");
+        controller.log("Windows Service is running — service handles boot/sleep/wake events.");
     } else {
         controller.log(&format!("Started LG-CEC-Companion (target: {})", config.base_url()));
     }

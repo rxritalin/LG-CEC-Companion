@@ -37,17 +37,14 @@ hdmi_cec:
   id: cec_bus
   pin: GPIO14
   address: 0x4
-  physical_address: 0x1000
-  osd_name: "PC CEC"
   promiscuous_mode: true
   on_message:
     - source: 0x0
       opcode: 0x90
-      observe_only: true
       then:
         - lambda: |-
-            if (data.size() >= 1) {
-              uint8_t status = data[0];
+            if (data.size() >= 2) {
+              uint8_t status = data[1];
               if (status == 0x00 || status == 0x02) {
                 id(tv_power).publish_state(true);
               } else if (status == 0x01 || status == 0x03) {
@@ -55,14 +52,12 @@ hdmi_cec:
               }
             }
     - opcode: 0x36
-      observe_only: true
       then:
         - binary_sensor.template.publish:
             id: tv_power
             state: false
     - source: 0x0
       opcode: 0x86
-      observe_only: true
       then:
         - binary_sensor.template.publish:
             id: tv_power

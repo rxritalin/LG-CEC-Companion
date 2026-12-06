@@ -30,11 +30,13 @@ pub fn build_improv_packet(packet_type: u8, data: &[u8]) -> Result<Vec<u8>, Stri
 pub fn build_wifi_settings_packet(ssid: &str, password: &str) -> Result<Vec<u8>, String> {
     let ssid_b = ssid.as_bytes();
     let pw_b = password.as_bytes();
-    if ssid_b.len() > 255 || pw_b.len() > 255 {
+    let inner_len = 1 + ssid_b.len() + 1 + pw_b.len();
+    if ssid_b.len() > 255 || pw_b.len() > 255 || inner_len + 2 > 255 {
         return Err("SSID or password too long for Improv packet".into());
     }
-    let mut payload = Vec::with_capacity(3 + ssid_b.len() + pw_b.len());
+    let mut payload = Vec::with_capacity(2 + inner_len);
     payload.push(CMD_WIFI_SETTINGS);
+    payload.push(inner_len as u8);
     payload.push(ssid_b.len() as u8);
     payload.extend_from_slice(ssid_b);
     payload.push(pw_b.len() as u8);
@@ -104,7 +106,14 @@ where
                     } else if pkt_type == TYPE_ERROR_STATE {
                         if let Some(&err) = data.first() {
                             if err != 0x00 {
-                                return Err(format!("Improv error 0x{err:02X} (check Wi-Fi password)"));
+                                let desc = match err {
+                                    0x01 => "Invalid RPC packet",
+                                    0x02 => "Unknown RPC command",
+                                    0x03 => "Unable to connect to Wi-Fi (check SSID & password)",
+                                    0x04 => "Not authorized",
+                                    _ => "Provisioning failed",
+                                };
+                                return Err(format!("Improv error 0x{err:02X}: {desc}"));
                             }
                         }
                     } else if pkt_type == TYPE_RPC_RESULT {

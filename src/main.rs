@@ -2,6 +2,7 @@
 
 mod config;
 mod controller;
+mod esp8266_flash;
 mod esphome_client;
 mod flasher;
 mod improv;
@@ -30,6 +31,12 @@ struct Cli {
     tray: bool,
     #[arg(long, help = "Show settings window on startup")]
     show: bool,
+    #[arg(long, hide = true)]
+    service: bool,
+    #[arg(long, help = "Install and start the Windows Service (pre-login boot wake)")]
+    install_service: bool,
+    #[arg(long, help = "Stop and uninstall the Windows Service")]
+    uninstall_service: bool,
 }
 
 fn run_cli(cli: &Cli, config: &AppConfig) -> i32 {
@@ -63,6 +70,39 @@ fn run_cli(cli: &Cli, config: &AppConfig) -> i32 {
 
 fn main() -> eframe::Result<()> {
     let cli = Cli::parse();
+
+    if cli.service {
+        if let Err(e) = platform::run_windows_service() {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if cli.install_service {
+        match platform::install_service_direct() {
+            Ok(msg) => {
+                println!("{msg}");
+                std::process::exit(0);
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
+    }
+    if cli.uninstall_service {
+        match platform::uninstall_service_direct() {
+            Ok(msg) => {
+                println!("{msg}");
+                std::process::exit(0);
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
+    }
+
     let config = AppConfig::load();
 
     if cli.wake || cli.sleep || cli.status || cli.input.is_some() {
@@ -87,12 +127,21 @@ fn main() -> eframe::Result<()> {
     };
 
     let controller = CompanionController::new(config.clone());
-    controller.log(&format!("Started LG-CEC-Companion (target: {})", config.base_url()));
+    let service_active = platform::is_service_installed();
+    if service_active {
+        controller.log("Windows Service is installed — service handles boot/sleep/wake events.");
+    } else {
+        controller.log(&format!("Started LG-CEC-Companion (target: {})", config.base_url()));
+    }
 
-    let _power_listener = platform::start_power_listener(controller.clone());
+    let _power_listener = if service_active {
+        None
+    } else {
+        Some(platform::start_power_listener(controller.clone()))
+    };
 
-    // Background idle watcher + initial boot wake
-    {
+    // Background idle watcher + initial boot wake (skipped if Windows Service handles it)
+    if !service_active {
         let ctrl = controller.clone();
         std::thread::spawn(move || {
             ctrl.refresh_status();
@@ -118,6 +167,11 @@ fn main() -> eframe::Result<()> {
                     ctrl.wake_tv("User Activity Resumed", false);
                 }
             }
+        });
+    } else {
+        let ctrl = controller.clone();
+        std::thread::spawn(move || {
+            ctrl.refresh_status();
         });
     }
 

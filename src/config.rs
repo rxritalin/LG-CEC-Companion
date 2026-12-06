@@ -44,10 +44,10 @@ impl Default for AppConfig {
             username: String::new(),
             password: String::new(),
             request_timeout_sec: 3,
-            wake_button_id: "tv_power_on".to_string(),
-            standby_button_id: "tv_standby".to_string(),
-            poll_button_id: "poll_tv_power".to_string(),
-            power_sensor_id: "lg_tv_power".to_string(),
+            wake_button_id: "TV Power On".to_string(),
+            standby_button_id: "TV Standby".to_string(),
+            poll_button_id: "Poll TV Power".to_string(),
+            power_sensor_id: "LG TV Power".to_string(),
             pc_hdmi_input: 0,
             input_switch_delay_ms: 1500,
             wake_on_boot: true,
@@ -62,7 +62,7 @@ impl Default for AppConfig {
             debounce_seconds: 2.0,
             check_state_before_send: true,
             start_with_windows: false,
-            start_minimized: true,
+            start_minimized: false,
         }
     }
 }
@@ -92,7 +92,20 @@ impl AppConfig {
 
     pub fn load_from(path: &Path) -> Self {
         if let Ok(raw) = fs::read_to_string(path) {
-            if let Ok(cfg) = serde_json::from_str::<AppConfig>(&raw) {
+            if let Ok(mut cfg) = serde_json::from_str::<AppConfig>(&raw) {
+                // Migrate legacy snake_case defaults to ESPHome 2026+ name-based IDs
+                if cfg.wake_button_id == "tv_power_on" {
+                    cfg.wake_button_id = "TV Power On".into();
+                }
+                if cfg.standby_button_id == "tv_standby" {
+                    cfg.standby_button_id = "TV Standby".into();
+                }
+                if cfg.poll_button_id == "poll_tv_power" {
+                    cfg.poll_button_id = "Poll TV Power".into();
+                }
+                if cfg.power_sensor_id == "lg_tv_power" {
+                    cfg.power_sensor_id = "LG TV Power".into();
+                }
                 return cfg;
             }
         }
@@ -111,9 +124,30 @@ impl AppConfig {
         fs::write(path, json).map_err(|e| format!("Failed to write config: {e}"))
     }
 
+    pub fn service_config_path() -> PathBuf {
+        if let Some(pd) = std::env::var_os("PROGRAMDATA") {
+            PathBuf::from(pd).join("LG-CEC-Companion").join("config.json")
+        } else {
+            Self::default_path()
+        }
+    }
+
+    pub fn load_for_service() -> Self {
+        let svc_path = Self::service_config_path();
+        if svc_path.is_file() {
+            return Self::load_from(&svc_path);
+        }
+        Self::load()
+    }
+
     pub fn save(&self) -> Result<PathBuf, String> {
         let path = Self::default_path();
         self.save_to(&path)?;
+        // Best-effort mirror to ProgramData so the SYSTEM Windows Service sees updates
+        let svc_path = Self::service_config_path();
+        if svc_path != path {
+            let _ = self.save_to(&svc_path);
+        }
         Ok(path)
     }
 }

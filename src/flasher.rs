@@ -1,8 +1,8 @@
+use crate::esp8266_flash::flash_esp8266;
 use crate::improv::send_improv_wifi;
 use base64::Engine;
 use rand::RngCore;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::path::PathBuf;
 
 #[derive(Debug, Clone)]
 pub struct SerialPortInfo {
@@ -56,6 +56,8 @@ pub fn list_serial_ports() -> Vec<SerialPortInfo> {
     result
 }
 
+const EMBEDDED_FIRMWARE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/embedded_firmware.bin"));
+
 pub fn find_firmware_bin() -> Option<PathBuf> {
     let mut candidates = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
@@ -85,11 +87,16 @@ where
         return Err("Wi-Fi SSID cannot be empty.".into());
     }
 
-    let bin_path = find_firmware_bin().ok_or_else(|| {
-        "Pre-compiled firmware/slwf-08-universal.bin not found next to the executable.".to_string()
-    })?;
+    let (bin_data, source_label) = if let Some(bin_path) = find_firmware_bin() {
+        let data = std::fs::read(&bin_path).map_err(|e| format!("Failed to read firmware bin: {e}"))?;
+        (data, bin_path.display().to_string())
+    } else if !EMBEDDED_FIRMWARE.is_empty() {
+        (EMBEDDED_FIRMWARE.to_vec(), "embedded slwf-08-universal.bin".to_string())
+    } else {
+        return Err("Pre-compiled firmware/slwf-08-universal.bin not found.".to_string());
+    };
 
-    flash_bin_native(&bin_path, port_name, &mut on_output)?;
+    flash_bin_native(&bin_data, &source_label, port_name, &mut on_output)?;
     send_improv_wifi(port_name, wifi_ssid.trim(), wifi_password, &mut on_output)?;
 
     let msg = "SLWF-08 flashed and Wi-Fi configured! Unplug it from your PC and plug it into your LG TV + 5V USB wall charger.";
@@ -97,69 +104,10 @@ where
     Ok(msg.into())
 }
 
-fn flash_bin_native<F>(bin_path: &Path, port_name: &str, on_output: &mut F) -> Result<(), String>
+fn flash_bin_native<F>(bin_data: &[u8], source_label: &str, port_name: &str, on_output: &mut F) -> Result<(), String>
 where
     F: FnMut(&str),
 {
-    on_output(&format!("Opening {} to flash {}...", port_name, bin_path.display()));
-    let bin_data = std::fs::read(bin_path).map_err(|e| format!("Failed to read firmware bin: {e}"))?;
-
-    // Try native espflash library first
-    let serial = serialport::new(port_name, 115_200)
-        .timeout(std::time::Duration::from_secs(3))
-        .open_native()
-        .map_err(|e| format!("Failed to open serial port {port_name}: {e}"))?;
-
-    let port_info = serialport::available_ports()
-        .ok()
-        .and_then(|list| list.into_iter().find(|p| p.port_name == port_name));
-
-    let usb_info = match port_info.map(|p| p.port_type) {
-        Some(serialport::SerialPortType::UsbPort(u)) => u,
-        _ => serialport::UsbPortInfo {
-            vid: 0x1A86,
-            pid: 0x7523,
-            serial_number: None,
-            manufacturer: None,
-            product: None,
-        },
-    };
-
-    let flasher = espflash::flasher::Flasher::connect(
-        serial,
-        usb_info,
-        Some(460_800),
-        true,
-        false,
-        false,
-        None,
-        Default::default(),
-        Default::default(),
-    )
-    .map_err(|e| format!("espflash connect failed: {e}"));
-
-    match flasher {
-        Ok(mut f) => {
-            on_output("Connected to ESP8266! Writing firmware to flash...");
-            f.write_bin_to_flash(0x0, &bin_data, None)
-                .map_err(|e| format!("Flash write error: {e}"))?;
-            on_output("Flash write complete! Rebooting SLWF-08...");
-            Ok(())
-        }
-        Err(native_err) => {
-            // Optional fallback if user has esptool on PATH
-            if let Ok(status) = Command::new("esptool")
-                .args(["--chip", "esp8266", "--port", port_name, "--baud", "460800", "write_flash", "0x0"])
-                .arg(bin_path)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-            {
-                if status.success() {
-                    return Ok(());
-                }
-            }
-            Err(native_err)
-        }
-    }
+    on_output(&format!("Opening {port_name} to flash {source_label}..."));
+    flash_esp8266(port_name, bin_data, |line| on_output(line))
 }

@@ -23,10 +23,11 @@ use windows_sys::Win32::System::SystemInformation::GetTickCount64;
 use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, PostMessageW, PostQuitMessage,
-    RegisterClassW, TranslateMessage, UnregisterClassW, DEVICE_NOTIFY_WINDOW_HANDLE, MSG,
-    WM_CLOSE, WM_DESTROY, WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_WTSSESSION_CHANGE,
-    WNDCLASSW, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, FindWindowW, GetMessageW, PostMessageW,
+    PostQuitMessage, RegisterClassW, SetForegroundWindow, ShowWindow, TranslateMessage,
+    UnregisterClassW, DEVICE_NOTIFY_WINDOW_HANDLE, MSG, SW_RESTORE, SW_SHOW, WM_CLOSE,
+    WM_DESTROY, WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_WTSSESSION_CHANGE, WNDCLASSW,
+    WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
 };
 use windows_sys::core::GUID;
 
@@ -122,6 +123,18 @@ pub fn is_run_at_startup_enabled() -> bool {
         let rc = RegQueryValueExW(hkey, value_name.as_ptr(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
         RegCloseKey(hkey);
         rc == 0
+    }
+}
+
+pub fn restore_main_window() {
+    let title = to_wide("LG-CEC-Companion");
+    unsafe {
+        let hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
+        if !hwnd.is_null() {
+            ShowWindow(hwnd, SW_SHOW);
+            ShowWindow(hwnd, SW_RESTORE);
+            SetForegroundWindow(hwnd);
+        }
     }
 }
 

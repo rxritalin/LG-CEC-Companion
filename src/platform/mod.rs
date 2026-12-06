@@ -3,6 +3,8 @@ use crate::controller::CompanionController;
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]
+mod windows_service;
+#[cfg(target_os = "windows")]
 use windows as imp;
 
 #[cfg(target_os = "linux")]
@@ -33,8 +35,43 @@ pub fn is_run_at_startup_enabled() -> bool {
     imp::is_run_at_startup_enabled()
 }
 
+pub fn restore_main_window() {
+    imp::restore_main_window();
+}
+
 pub fn start_power_listener(controller: CompanionController) -> PowerListenerHandle {
     PowerListenerHandle(imp::start_listener(controller))
 }
 
 pub struct PowerListenerHandle(#[allow(dead_code)] imp::ListenerHandle);
+
+#[cfg(target_os = "windows")]
+pub use windows_service::{
+    install_service_direct, is_service_installed, request_install_service,
+    request_uninstall_service, run_windows_service, uninstall_service_direct,
+};
+
+#[cfg(not(target_os = "windows"))]
+pub fn is_service_installed() -> bool {
+    false
+}
+#[cfg(not(target_os = "windows"))]
+pub fn request_install_service() -> Result<String, String> {
+    Err("Windows Service is only supported on Windows.".into())
+}
+#[cfg(not(target_os = "windows"))]
+pub fn request_uninstall_service() -> Result<String, String> {
+    Err("Windows Service is only supported on Windows.".into())
+}
+#[cfg(not(target_os = "windows"))]
+pub fn run_windows_service() -> Result<(), String> {
+    Err("Windows Service is only supported on Windows.".into())
+}
+#[cfg(not(target_os = "windows"))]
+pub fn install_service_direct() -> Result<String, String> {
+    Err("Windows Service is only supported on Windows.".into())
+}
+#[cfg(not(target_os = "windows"))]
+pub fn uninstall_service_direct() -> Result<String, String> {
+    Err("Windows Service is only supported on Windows.".into())
+}

@@ -1,10 +1,15 @@
 use crate::config::AppConfig;
 use crate::controller::CompanionController;
 use crate::flasher::{flash_slwf08, generate_api_key, list_serial_ports, SerialPortInfo};
-use crate::platform::{is_run_at_startup_enabled, set_run_at_startup};
-use crate::tray::{poll_menu_event, TrayHandle};
+use crate::platform::{
+    is_run_at_startup_enabled, is_service_installed, request_install_service,
+    request_uninstall_service, set_run_at_startup,
+};
+use crate::tray::TrayHandle;
 use eframe::egui;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use tray_icon::menu::MenuEvent;
 
 #[derive(PartialEq, Eq, Clone, Copy)]
 enum Tab {
@@ -38,7 +43,8 @@ pub struct CompanionApp {
 
     start_hidden: bool,
     applied_initial_visibility: bool,
-    allow_quit: bool,
+    allow_quit: Arc<AtomicBool>,
+    tray_thread_started: bool,
 }
 
 impl CompanionApp {
@@ -75,7 +81,8 @@ impl CompanionApp {
             flash_status: Arc::new(Mutex::new((String::new(), true))),
             start_hidden,
             applied_initial_visibility: false,
-            allow_quit: false,
+            allow_quit: Arc::new(AtomicBool::new(false)),
+            tray_thread_started: false,
         }
     }
 
@@ -104,38 +111,61 @@ impl CompanionApp {
         });
     }
 
-    fn handle_tray_events(&mut self, ctx: &egui::Context) {
-        if let Some(ev) = poll_menu_event() {
-            if let Some(tray) = &self.tray {
-                if ev.id == tray.ids.open_id {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-                } else if ev.id == tray.ids.wake_id {
-                    let ctrl = self.controller.clone();
+    fn start_tray_event_thread(&mut self, ctx: &egui::Context) {
+        if self.tray_thread_started {
+            return;
+        }
+        self.tray_thread_started = true;
+        let Some(tray) = &self.tray else {
+            return;
+        };
+
+        let open_id = tray.ids.open_id.clone();
+        let wake_id = tray.ids.wake_id.clone();
+        let sleep_id = tray.ids.sleep_id.clone();
+        let pause_id = tray.ids.pause_id.clone();
+        let refresh_id = tray.ids.refresh_id.clone();
+        let exit_id = tray.ids.exit_id.clone();
+        let ctrl = self.controller.clone();
+        let allow_quit = self.allow_quit.clone();
+        let ctx_clone = ctx.clone();
+
+        std::thread::spawn(move || {
+            let rx = MenuEvent::receiver();
+            while let Ok(ev) = rx.recv() {
+                if ev.id == open_id {
+                    crate::platform::restore_main_window();
+                    ctx_clone.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                    ctx_clone.send_viewport_cmd(egui::ViewportCommand::Focus);
+                    ctx_clone.request_repaint();
+                } else if ev.id == wake_id {
+                    let c = ctrl.clone();
                     std::thread::spawn(move || {
-                        ctrl.wake_tv("Tray Menu", true);
+                        c.wake_tv("Tray Menu", true);
                     });
-                } else if ev.id == tray.ids.sleep_id {
-                    let ctrl = self.controller.clone();
+                } else if ev.id == sleep_id {
+                    let c = ctrl.clone();
                     std::thread::spawn(move || {
-                        ctrl.sleep_tv("Tray Menu", true);
+                        c.sleep_tv("Tray Menu", true);
                     });
-                } else if ev.id == tray.ids.pause_id {
-                    let next = !self.controller.is_paused();
-                    self.controller.set_paused(next);
-                    tray.pause_item
-                        .set_text(if next { "Resume Automation" } else { "Pause Automation" });
-                } else if ev.id == tray.ids.refresh_id {
-                    let ctrl = self.controller.clone();
+                } else if ev.id == pause_id {
+                    let next = !ctrl.is_paused();
+                    ctrl.set_paused(next);
+                    ctx_clone.request_repaint();
+                } else if ev.id == refresh_id {
+                    let c = ctrl.clone();
                     std::thread::spawn(move || {
-                        ctrl.refresh_status();
+                        c.refresh_status();
                     });
-                } else if ev.id == tray.ids.exit_id {
-                    self.allow_quit = true;
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                } else if ev.id == exit_id {
+                    allow_quit.store(true, Ordering::SeqCst);
+                    ctx_clone.send_viewport_cmd(egui::ViewportCommand::Close);
+                    ctx_clone.request_repaint();
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                    std::process::exit(0);
                 }
             }
-        }
+        });
     }
 }
 
@@ -143,16 +173,24 @@ impl eframe::App for CompanionApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if !self.applied_initial_visibility {
             self.applied_initial_visibility = true;
+            self.start_tray_event_thread(ctx);
             if self.start_hidden {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
             }
         }
 
-        // Keep tray events responsive even when window is hidden
-        ctx.request_repaint_after(std::time::Duration::from_millis(250));
-        self.handle_tray_events(ctx);
+        if let Some(tray) = &self.tray {
+            tray.pause_item.set_text(if self.controller.is_paused() {
+                "Resume Automation"
+            } else {
+                "Pause Automation"
+            });
+        }
 
-        if ctx.input(|i| i.viewport().close_requested()) && !self.allow_quit && self.tray.is_some() {
+        if ctx.input(|i| i.viewport().close_requested())
+            && !self.allow_quit.load(Ordering::SeqCst)
+            && self.tray.is_some()
+        {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
         }
@@ -249,9 +287,9 @@ impl CompanionApp {
     fn ui_setup_flash(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.heading("First-Time Setup: Program your SLWF-08 Stick");
-            ui.label("1. Plug the SLWF-08 into this computer via USB-C.");
-            ui.label("2. Enter your 2.4 GHz Wi-Fi details below and click 'Program SLWF-08'.");
-            ui.label("3. When done, move the stick to your LG TV's HDMI port + a 5V USB wall charger, and enable SIMPLINK.");
+            ui.label("1. Hold the 'FLH' (Flash) button on the SLWF-08 while plugging it into USB-C, then release.");
+            ui.label("2. Click 'Refresh', enter your 2.4 GHz Wi-Fi details below, and click 'Program SLWF-08'.");
+            ui.label("3. When done, unplug USB, move the stick to your LG TV's HDMI port + a 5V USB wall charger, and enable SIMPLINK.");
             ui.add_space(10.0);
 
             ui.horizontal(|ui| {
@@ -285,14 +323,21 @@ impl CompanionApp {
                 ui.checkbox(&mut self.show_wifi_pw, "Show");
             });
             ui.horizontal(|ui| {
-                ui.label("TV HDMI Port:      ");
+                ui.label("PC's HDMI Input (Switch on Wake):");
+                let hdmi_label = if self.flash_hdmi_port == 0 {
+                    "Don't switch".to_string()
+                } else {
+                    format!("HDMI {}", self.flash_hdmi_port)
+                };
                 egui::ComboBox::from_id_salt("flash_hdmi_combo")
-                    .selected_text(format!("HDMI {}", self.flash_hdmi_port))
+                    .selected_text(hdmi_label)
                     .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.flash_hdmi_port, 0, "Don't switch");
                         for p in 1..=4u8 {
                             ui.selectable_value(&mut self.flash_hdmi_port, p, format!("HDMI {p}"));
                         }
                     });
+                ui.weak("(port your PC is plugged into)");
             });
             ui.horizontal(|ui| {
                 ui.label("API Key (optional):");
@@ -469,8 +514,41 @@ impl CompanionApp {
             });
 
             ui.checkbox(&mut self.draft.check_state_before_send, "Check TV power state before sending Wake/Standby");
-            ui.checkbox(&mut self.draft.start_with_windows, "Start LG-CEC-Companion on OS Login");
+            ui.checkbox(&mut self.draft.start_with_windows, "Start Tray UI on OS Login");
             ui.checkbox(&mut self.draft.start_minimized, "Start minimized to system tray");
+
+            #[cfg(target_os = "windows")]
+            {
+                ui.add_space(10.0);
+                ui.separator();
+                ui.add_space(6.0);
+                ui.label(egui::RichText::new("Windows Service (Wakes TV at Login Screen)").strong());
+                let svc_installed = is_service_installed();
+                ui.horizontal(|ui| {
+                    if svc_installed {
+                        ui.colored_label(egui::Color32::from_rgb(103, 213, 152), "Service Status: Installed");
+                        if ui.button("Uninstall Service").clicked() {
+                            let res = request_uninstall_service();
+                            let mut fb = self.conn_feedback.lock().unwrap();
+                            match res {
+                                Ok(m) => *fb = (m, true),
+                                Err(e) => *fb = (e, false),
+                            }
+                        }
+                    } else {
+                        ui.colored_label(egui::Color32::from_rgb(224, 168, 75), "Service Status: Not Installed");
+                        if ui.button("Install & Start Service (Recommended)").clicked() {
+                            self.save_draft();
+                            let res = request_install_service();
+                            let mut fb = self.conn_feedback.lock().unwrap();
+                            match res {
+                                Ok(m) => *fb = (m, true),
+                                Err(e) => *fb = (e, false),
+                            }
+                        }
+                    }
+                });
+            }
 
             ui.add_space(10.0);
             ui.horizontal(|ui| {
@@ -478,7 +556,7 @@ impl CompanionApp {
                     self.save_draft();
                 }
                 if ui.button("Quit Application").clicked() {
-                    self.allow_quit = true;
+                    self.allow_quit.store(true, Ordering::SeqCst);
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
             });

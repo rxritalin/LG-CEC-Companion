@@ -55,8 +55,13 @@ impl ESPHomeClient {
         }
     }
 
+    fn encode_entity_id(id: &str) -> String {
+        id.trim().replace(' ', "%20")
+    }
+
     pub fn press_button(&self, button_id: &str) -> ClientResult {
-        let url = self.url(&format!("/button/{button_id}/press"));
+        let encoded = Self::encode_entity_id(button_id);
+        let url = self.url(&format!("/button/{encoded}/press"));
         let req = self.apply_auth(self.http.post(&url));
         match req.send() {
             Ok(resp) if resp.status().is_success() => ClientResult {
@@ -93,11 +98,12 @@ impl ESPHomeClient {
                 message: format!("Invalid HDMI port: {hdmi_port} (must be 1-4)"),
             };
         }
-        self.press_button(&format!("tv_input_hdmi_{hdmi_port}"))
+        self.press_button(&format!("TV Input HDMI {hdmi_port}"))
     }
 
     pub fn get_tv_power_state(&self) -> (Option<bool>, String) {
-        let url = self.url(&format!("/binary_sensor/{}", self.config.power_sensor_id));
+        let encoded = Self::encode_entity_id(&self.config.power_sensor_id);
+        let url = self.url(&format!("/binary_sensor/{encoded}"));
         let req = self.apply_auth(self.http.get(&url));
         match req.send() {
             Ok(resp) if resp.status().is_success() => match resp.json::<BinarySensorState>() {
@@ -120,7 +126,8 @@ impl ESPHomeClient {
     }
 
     pub fn test_connection(&self) -> ClientResult {
-        let url = self.url(&format!("/binary_sensor/{}", self.config.power_sensor_id));
+        let encoded = Self::encode_entity_id(&self.config.power_sensor_id);
+        let url = self.url(&format!("/binary_sensor/{encoded}"));
         let req = self.apply_auth(self.http.get(&url));
         match req.send() {
             Ok(resp) if resp.status().is_success() => {

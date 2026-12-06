@@ -1,4 +1,4 @@
-use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tray_icon::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
 pub struct TrayIds {
@@ -98,8 +98,4 @@ pub fn create_tray() -> Result<TrayHandle, String> {
         ids,
         pause_item,
     })
-}
-
-pub fn poll_menu_event() -> Option<MenuEvent> {
-    MenuEvent::receiver().try_recv().ok()
 }

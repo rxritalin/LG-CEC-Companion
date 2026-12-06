@@ -1,6 +1,10 @@
 # Compiles the universal SLWF-08 firmware once so it can be bundled into standalone executables.
 $ErrorActionPreference = "Stop"
 
+$scriptsDir = python -c "import sysconfig; print(sysconfig.get_path('scripts', 'nt_user'))"
+$globalScriptsDir = python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
+$env:PATH = "$scriptsDir;$globalScriptsDir;$env:PATH"
+
 if (-not (Get-Command esphome -ErrorAction SilentlyContinue)) {
     Write-Host "Installing ESPHome CLI..." -ForegroundColor Cyan
     python -m pip install esphome

@@ -93,6 +93,8 @@ pub fn is_run_at_startup_enabled() -> bool {
     launch_agent_path().exists()
 }
 
+pub fn restore_main_window() {}
+
 pub struct ListenerHandle {
     stop: Arc<AtomicBool>,
 }

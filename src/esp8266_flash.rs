@@ -153,7 +153,15 @@ where
     let mut port = serialport::new(port_name, 115_200)
         .timeout(Duration::from_millis(250))
         .open()
-        .map_err(|e| format!("Failed to open {port_name}: {e}"))?;
+        .map_err(|e| {
+            #[cfg(target_os = "linux")]
+            if e.to_string().to_lowercase().contains("permission") {
+                return format!(
+                    "Permission denied opening {port_name}. Click 'Fix USB Permission' or run: sudo chmod 666 {port_name}"
+                );
+            }
+            format!("Failed to open {port_name}: {e}")
+        })?;
 
     on_output("Connecting to ESP8266 bootloader...");
     sync_bootloader(port.as_mut())?;

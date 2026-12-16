@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.1.0-beta.6 (2026-12-15)
+- **Linux USB Serial Permissions:** Added `udev` rules (`assets/99-slwf08-usb.rules`) and `debian/postinst` to the `.deb` package so CH340/CH9102/CP210x/FTDI USB serial ports work without `dialout` group setup, plus a **Fix USB Permission** (`pkexec chmod 0666`) button in **Setup & Flash Stick** for `.AppImage` users.
+
 ## v0.1.0-beta.5 (2026-12-15)
 - **Linux `.deb` & `.AppImage` Releases:** Added `cargo-deb` packaging (`LG-CEC-Companion-Linux-x86_64.deb` for Zorin OS/Ubuntu/Debian) and universal `.AppImage` packaging (`LG-CEC-Companion-Linux-x86_64.AppImage`), plus `.desktop` launcher (`assets/lg-cec-companion.desktop`).
 - **Linux `glibc` & GTK Tray Fixes:** Switched the Linux CI build to `ubuntu-22.04` (`glibc 2.35` compatibility for Zorin OS 17), added `gtk::init()` in `tray.rs`, and pumped GTK events in `ui.rs` so the system tray works properly on Linux.

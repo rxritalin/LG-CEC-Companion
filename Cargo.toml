@@ -1,6 +1,6 @@
 [package]
 name = "lg-cec-companion"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 edition = "2021"
 description = "Cross-platform LG OLED TV power & input companion over HDMI-CEC via SMLIGHT SLWF-08"
 license = "MIT"
@@ -50,10 +50,12 @@ license-file = ["LICENSE", "4"]
 depends = "libgtk-3-0, libayatana-appindicator3-1 | libappindicator3-1, libudev1"
 section = "utility"
 priority = "optional"
+maintainer-scripts = "debian"
 assets = [
     ["target/release/lg-cec-companion", "usr/bin/", "755"],
     ["assets/lg-cec-companion.desktop", "usr/share/applications/", "644"],
     ["assets/icon.png", "usr/share/icons/hicolor/256x256/apps/lg-cec-companion.png", "644"],
+    ["assets/99-slwf08-usb.rules", "lib/udev/rules.d/99-slwf08-usb.rules", "644"],
 ]
 
 [profile.release]

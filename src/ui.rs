@@ -397,6 +397,25 @@ impl CompanionApp {
                     self.serial_ports = list_serial_ports();
                     self.selected_port_idx = 0;
                 }
+                #[cfg(target_os = "linux")]
+                if let Some(port) = self.serial_ports.get(self.selected_port_idx).cloned() {
+                    if ui.button("Fix USB Permission").clicked() {
+                        let st = self.flash_status.clone();
+                        std::thread::spawn(move || {
+                            let res = std::process::Command::new("pkexec")
+                                .args(["chmod", "0666", &port.device])
+                                .status();
+                            match res {
+                                Ok(s) if s.success() => {
+                                    *st.lock().unwrap() = (format!("Granted permission on {}! Click Program SLWF-08.", port.device), true);
+                                }
+                                _ => {
+                                    *st.lock().unwrap() = (format!("Could not grant permission. Run: sudo chmod 666 {}", port.device), false);
+                                }
+                            }
+                        });
+                    }
+                }
             });
 
             ui.horizontal(|ui| {

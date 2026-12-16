@@ -13,7 +13,7 @@ if (-not (Get-Command esphome -ErrorAction SilentlyContinue)) {
 Write-Host "Compiling esphome\slwf-08-universal.yaml..." -ForegroundColor Cyan
 esphome compile esphome\slwf-08-universal.yaml
 
-$bin = "esphome\.esphome\build\slwf-08-lg-cec\.pioenvs\slwf-08-lg-cec\firmware.bin"
+$bin = "esphome\.esphome\build\esp-cec\.pioenvs\esp-cec\firmware.bin"
 if (-not (Test-Path $bin)) {
     throw "Expected firmware binary not found at: $bin"
 }

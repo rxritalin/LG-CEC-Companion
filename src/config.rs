@@ -41,7 +41,7 @@ pub struct AppConfig {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
-            host: "slwf-08-lg-cec.local".to_string(),
+            host: "esp-cec.local".to_string(),
             port: 80,
             username: String::new(),
             password: String::new(),

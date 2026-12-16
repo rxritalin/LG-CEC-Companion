@@ -75,7 +75,38 @@ pub fn parse_improv_packets(buffer: &mut Vec<u8>) -> Vec<(u8, Vec<u8>)> {
     packets
 }
 
-pub fn send_improv_wifi<F>(port_name: &str, ssid: &str, password: &str, mut on_output: F) -> Result<String, String>
+pub fn extract_host_from_rpc_result(data: &[u8]) -> Option<String> {
+    // RPC_RESULT payload: [command_id, total_len, str1_len, str1_bytes..., ...]
+    if data.len() < 3 {
+        return None;
+    }
+    let mut pos = 2;
+    while pos < data.len() {
+        let slen = data[pos] as usize;
+        pos += 1;
+        if pos + slen > data.len() {
+            break;
+        }
+        if let Ok(url) = std::str::from_utf8(&data[pos..pos + slen]) {
+            if let Some(rest) = url.strip_prefix("http://").or_else(|| url.strip_prefix("https://")) {
+                let host_port = rest.split('/').next().unwrap_or("");
+                let host = host_port.split(':').next().unwrap_or("");
+                if !host.is_empty() {
+                    return Some(host.to_string());
+                }
+            }
+        }
+        pos += slen;
+    }
+    None
+}
+
+pub fn send_improv_wifi<F>(
+    port_name: &str,
+    ssid: &str,
+    password: &str,
+    mut on_output: F,
+) -> Result<(String, Option<String>), String>
 where
     F: FnMut(&str),
 {
@@ -94,6 +125,7 @@ where
     let mut buf = Vec::new();
     let mut chunk = [0u8; 256];
     let deadline = Instant::now() + Duration::from_secs(20);
+    let mut provisioned = false;
 
     while Instant::now() < deadline {
         if let Ok(n) = port.read(&mut chunk) {
@@ -102,7 +134,7 @@ where
                 for (pkt_type, data) in parse_improv_packets(&mut buf) {
                     if pkt_type == TYPE_CURRENT_STATE && data.first() == Some(&STATE_PROVISIONED) {
                         on_output("Device connected to Wi-Fi and provisioned!");
-                        return Ok("Provisioned and connected to Wi-Fi!".into());
+                        provisioned = true;
                     } else if pkt_type == TYPE_ERROR_STATE {
                         if let Some(&err) = data.first() {
                             if err != 0x00 {
@@ -117,14 +149,23 @@ where
                             }
                         }
                     } else if pkt_type == TYPE_RPC_RESULT {
-                        on_output("Wi-Fi provisioning accepted by SLWF-08!");
-                        return Ok("Provisioned and connected to Wi-Fi!".into());
+                        let detected_host = extract_host_from_rpc_result(&data);
+                        if let Some(ref h) = detected_host {
+                            on_output(&format!("SLWF-08 connected on IP: {h}"));
+                        } else {
+                            on_output("Wi-Fi provisioning accepted by SLWF-08!");
+                        }
+                        return Ok(("Provisioned and connected to Wi-Fi!".into(), detected_host));
                     }
                 }
             }
         }
     }
-    Ok("Wi-Fi credentials sent (device may still be connecting).".into())
+    if provisioned {
+        Ok(("Provisioned and connected to Wi-Fi!".into(), None))
+    } else {
+        Ok(("Wi-Fi credentials sent (device may still be connecting).".into(), None))
+    }
 }
 
 #[cfg(test)]
@@ -154,5 +195,13 @@ mod tests {
         assert_eq!(parsed[0], (TYPE_CURRENT_STATE, vec![STATE_PROVISIONED]));
         assert_eq!(parsed[1].0, TYPE_RPC_COMMAND);
         assert!(stream.is_empty());
+    }
+
+    #[test]
+    fn test_extract_host_from_rpc_result() {
+        let url = b"http://192.168.86.105:80";
+        let mut data = vec![CMD_WIFI_SETTINGS, (url.len() + 1) as u8, url.len() as u8];
+        data.extend_from_slice(url);
+        assert_eq!(extract_host_from_rpc_result(&data), Some("192.168.86.105".to_string()));
     }
 }

@@ -474,10 +474,12 @@ impl CompanionApp {
                                 logs.lock().unwrap().push(line.to_string());
                             });
                             match res {
-                                Ok(msg) => {
+                                Ok((msg, detected_host)) => {
                                     *status.lock().unwrap() = (msg, true);
                                     let mut cfg = ctrl.state.lock().unwrap().config.clone();
-                                    cfg.host = "slwf-08-lg-cec.local".into();
+                                    if let Some(ip) = detected_host {
+                                        cfg.host = ip;
+                                    }
                                     cfg.pc_hdmi_input = hdmi;
                                     let _ = cfg.save();
                                     ctrl.update_config(cfg);

@@ -2,8 +2,9 @@
 # Uses Improv Wi-Fi over Serial + Captive Portal so end-users never need to compile code.
 
 esphome:
-  name: slwf-08-lg-cec
-  friendly_name: "LG CEC Controller"
+  name: esp-cec
+  name_add_mac_suffix: true
+  friendly_name: "ESP CEC Controller"
 
 esp8266:
   board: esp12e

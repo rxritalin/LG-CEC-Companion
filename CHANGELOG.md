@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.0-beta.7 (2026-12-16)
+- **Multi-Stick Support (`esp-cec-######.local` & Auto-IP):** Renamed firmware hostname to `esp-cec` with `name_add_mac_suffix: true` so every SLWF-08 gets a unique mDNS hostname (`esp-cec-######.local`) and unique Home Assistant device identity.
+- **Auto-Detect Stick IP via Improv:** Parsed the stick's exact IP address from the Improv Wi-Fi `RPC_RESULT` response (`improv.rs`) and automatically saved that stick's IP in `SLWF-08 Host / IP` after flashing (`ui.rs`) so multiple PCs/TVs never collide.
+- **Linux `.deb` & `.AppImage` Self-Updater Fix:** Downloads updates to `/tmp` instead of `/usr/bin` and uses `pkexec dpkg -i` when installed via `.deb` (avoiding `Permission denied` on `/usr/bin/lg-cec-companion`).
+
 ## v0.1.0-beta.6 (2026-12-15)
 - **Linux USB Serial Permissions:** Added `udev` rules (`assets/99-slwf08-usb.rules`) and `debian/postinst` to the `.deb` package so CH340/CH9102/CP210x/FTDI USB serial ports work without `dialout` group setup, plus a **Fix USB Permission** (`pkexec chmod 0666`) button in **Setup & Flash Stick** for `.AppImage` users.
 

@@ -131,7 +131,7 @@ pub fn flash_slwf08<F>(
     wifi_ssid: &str,
     wifi_password: &str,
     mut on_output: F,
-) -> Result<String, String>
+) -> Result<(String, Option<String>), String>
 where
     F: FnMut(&str),
 {
@@ -142,11 +142,15 @@ where
     let (bin_data, source_label) = get_firmware_bytes()?;
 
     flash_bin_native(&bin_data, &source_label, port_name, &mut on_output)?;
-    send_improv_wifi(port_name, wifi_ssid.trim(), wifi_password, &mut on_output)?;
+    let (_improv_msg, detected_host) = send_improv_wifi(port_name, wifi_ssid.trim(), wifi_password, &mut on_output)?;
 
-    let msg = "SLWF-08 flashed and Wi-Fi configured! Unplug it from your PC and plug it into your LG TV + 5V USB wall charger.";
-    on_output(msg);
-    Ok(msg.into())
+    let msg = if let Some(ref ip) = detected_host {
+        format!("SLWF-08 flashed and connected at {ip}! Move it to your TV + 5V USB wall charger.")
+    } else {
+        "SLWF-08 flashed and Wi-Fi configured! Move it to your TV + 5V USB wall charger.".to_string()
+    };
+    on_output(&msg);
+    Ok((msg, detected_host))
 }
 
 fn flash_bin_native<F>(bin_data: &[u8], source_label: &str, port_name: &str, on_output: &mut F) -> Result<(), String>

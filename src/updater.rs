@@ -39,12 +39,26 @@ fn expected_asset_name() -> &'static str {
     }
     #[cfg(target_os = "linux")]
     {
-        "LG-CEC-Companion-Linux-x86_64.AppImage"
+        if is_linux_deb_install() {
+            "LG-CEC-Companion-Linux-x86_64.deb"
+        } else {
+            "LG-CEC-Companion-Linux-x86_64.AppImage"
+        }
     }
     #[cfg(target_os = "macos")]
     {
         "LG-CEC-Companion-macOS-arm64"
     }
+}
+
+#[cfg(target_os = "linux")]
+fn is_linux_deb_install() -> bool {
+    if std::env::var_os("APPIMAGE").is_some() {
+        return false;
+    }
+    std::env::current_exe()
+        .map(|p| p.starts_with("/usr/"))
+        .unwrap_or(false)
 }
 
 fn parse_version(raw: &str) -> ((u32, u32, u32), bool, u32) {
@@ -128,7 +142,11 @@ pub fn download_and_install_update(release: &ReleaseInfo) -> Result<(), String> 
         .bytes()
         .map_err(|e| format!("Failed reading download: {e}"))?;
 
+    #[cfg(target_os = "windows")]
     let staged_path = exe_dir.join(format!("{}.update", release.asset_name));
+    #[cfg(not(target_os = "windows"))]
+    let staged_path = std::env::temp_dir().join(&release.asset_name);
+
     {
         let mut f = fs::File::create(&staged_path).map_err(|e| format!("Cannot write update file: {e}"))?;
         f.write_all(&bytes).map_err(|e| format!("Write error: {e}"))?;
@@ -172,11 +190,38 @@ pub fn download_and_install_update(release: &ReleaseInfo) -> Result<(), String> 
         std::process::exit(0);
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "linux")]
+    {
+        if is_linux_deb_install() {
+            let status = Command::new("pkexec")
+                .args(["dpkg", "-i", &staged_path.to_string_lossy()])
+                .status()
+                .map_err(|e| format!("Failed to launch pkexec dpkg: {e}"))?;
+            if !status.success() {
+                return Err("Package update cancelled or failed.".into());
+            }
+            let _ = fs::remove_file(&staged_path);
+            let _ = Command::new("/usr/bin/lg-cec-companion").arg("--show").spawn();
+            std::process::exit(0);
+        }
+
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&staged_path, fs::Permissions::from_mode(0o755));
+        let target_bin = std::env::var_os("APPIMAGE")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| current_exe.clone());
+        fs::copy(&staged_path, &target_bin)
+            .map_err(|e| format!("Failed to replace binary ({}): {e}", target_bin.display()))?;
+        let _ = fs::remove_file(&staged_path);
+        let _ = Command::new(&target_bin).arg("--show").spawn();
+        std::process::exit(0);
+    }
+
+    #[cfg(target_os = "macos")]
     {
         let _ = fs::rename(&staged_path, PathBuf::from(&current_exe))
             .map_err(|e| format!("Failed to replace binary: {e}"))?;
-        Command::new(&current_exe).arg("--show").spawn().ok();
+        let _ = Command::new(&current_exe).arg("--show").spawn();
         std::process::exit(0);
     }
 }

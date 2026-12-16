@@ -22,7 +22,7 @@ jobs:
       - name: Stage firmware binary
         run: |
           mkdir -p firmware
-          cp esphome/.esphome/build/slwf-08-lg-cec/.pioenvs/slwf-08-lg-cec/firmware.bin firmware/slwf-08-universal.bin
+          cp esphome/.esphome/build/esp-cec/.pioenvs/esp-cec/firmware.bin firmware/slwf-08-universal.bin
       - uses: actions/upload-artifact@v4
         with:
           name: slwf08-firmware

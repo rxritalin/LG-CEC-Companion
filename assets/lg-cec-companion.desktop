@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=LG-CEC-Companion
+Comment=Control TV power and HDMI input over HDMI-CEC via SMLIGHT SLWF-08
+Exec=lg-cec-companion
+Icon=lg-cec-companion
+Terminal=false
+Categories=Utility;System;
+Keywords=LG;OLED;CEC;HDMI;SLWF-08;ESPHome;

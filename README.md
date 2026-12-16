@@ -10,7 +10,8 @@ For uses of LG TV's this allows you to cut off LG's invasive snooping by complet
 ## Platform Status
 
 - **Windows:** Tested and working (includes standalone single-file `.exe`, embedded firmware flasher, System Tray, and **Windows Service** for waking the TV at the login screen).
-- **Linux (Zorin OS) & macOS:** Implemented via D-Bus (`gdbus`) and `ioreg`/LaunchAgents, **not yet tested** on live hardware.
+- **Linux (Zorin OS / Ubuntu / Other Distros):** Packaged as **`.deb`** (1-click GUI install on Zorin OS/Ubuntu/Debian) and **`.AppImage`** (universal across distros), **not yet tested** on live hardware.
+- **macOS:** Implemented via `ioreg`/LaunchAgents, **not yet tested** on live hardware.
 
 ---
 

@@ -216,6 +216,13 @@ impl CompanionApp {
 
 impl eframe::App for CompanionApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        #[cfg(target_os = "linux")]
+        {
+            while gtk::events_pending() {
+                gtk::main_iteration_do(false);
+            }
+        }
+
         if !self.applied_initial_visibility {
             self.applied_initial_visibility = true;
             self.start_tray_event_thread(ctx);

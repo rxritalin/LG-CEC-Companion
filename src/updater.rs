@@ -39,7 +39,7 @@ fn expected_asset_name() -> &'static str {
     }
     #[cfg(target_os = "linux")]
     {
-        "LG-CEC-Companion-Linux-Zorin-x64"
+        "LG-CEC-Companion-Linux-x86_64.AppImage"
     }
     #[cfg(target_os = "macos")]
     {

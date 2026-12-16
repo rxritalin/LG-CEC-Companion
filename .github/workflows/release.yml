@@ -36,8 +36,8 @@ jobs:
           - os: windows-latest
             artifact_name: LG-CEC-Companion-Windows-x64.exe
             bin_name: lg-cec-companion.exe
-          - os: ubuntu-24.04
-            artifact_name: LG-CEC-Companion-Linux-Zorin-x64
+          - os: ubuntu-22.04
+            artifact_name: LG-CEC-Companion-Linux
             bin_name: lg-cec-companion
           - os: macos-latest
             artifact_name: LG-CEC-Companion-macOS-arm64
@@ -51,21 +51,44 @@ jobs:
           name: slwf08-firmware
           path: firmware
       - name: Install Linux dependencies
-        if: matrix.os == 'ubuntu-24.04'
+        if: matrix.os == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libudev-dev libgtk-3-dev libayatana-appindicator3-dev libxdo-dev pkg-config
+          sudo apt-get install -y libudev-dev libgtk-3-dev libayatana-appindicator3-dev libxdo-dev pkg-config fuse libfuse2
       - name: Build release binary
         run: cargo build --release
-      - name: Stage release binary
+      - name: Stage Windows / macOS binary
+        if: matrix.os != 'ubuntu-22.04'
         shell: bash
         run: |
           mkdir -p dist
           cp target/release/${{ matrix.bin_name }} dist/${{ matrix.artifact_name }}
+      - name: Package Linux .deb and .AppImage
+        if: matrix.os == 'ubuntu-22.04'
+        shell: bash
+        run: |
+          mkdir -p dist AppDir/usr/bin
+          cargo install cargo-deb
+          cargo deb --no-build --output dist/LG-CEC-Companion-Linux-x86_64.deb
+
+          cp target/release/lg-cec-companion AppDir/usr/bin/lg-cec-companion
+          chmod +x AppDir/usr/bin/lg-cec-companion
+          cp assets/lg-cec-companion.desktop AppDir/lg-cec-companion.desktop
+          cp assets/icon.png AppDir/lg-cec-companion.png
+          cat << 'EOF' > AppDir/AppRun
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          exec "$HERE/usr/bin/lg-cec-companion" "$@"
+          EOF
+          chmod +x AppDir/AppRun
+
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir dist/LG-CEC-Companion-Linux-x86_64.AppImage
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact_name }}
-          path: dist/${{ matrix.artifact_name }}
+          path: dist/
 
   publish-release:
     needs: build-apps

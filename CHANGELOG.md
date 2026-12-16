@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.0-beta.5 (2026-12-15)
+- **Linux `.deb` & `.AppImage` Releases:** Added `cargo-deb` packaging (`LG-CEC-Companion-Linux-x86_64.deb` for Zorin OS/Ubuntu/Debian) and universal `.AppImage` packaging (`LG-CEC-Companion-Linux-x86_64.AppImage`), plus `.desktop` launcher (`assets/lg-cec-companion.desktop`).
+- **Linux `glibc` & GTK Tray Fixes:** Switched the Linux CI build to `ubuntu-22.04` (`glibc 2.35` compatibility for Zorin OS 17), added `gtk::init()` in `tray.rs`, and pumped GTK events in `ui.rs` so the system tray works properly on Linux.
+
 ## v0.1.0-beta.4 (2026-12-06)
 - **Windows Service Display Wake Fix:** Registered `GUID_CONSOLE_DISPLAY_STATE` via `RegisterPowerSettingNotification(..., DEVICE_NOTIFY_SERVICE_HANDLE)` inside `LGCECCompanionService` so the service reliably receives Windows monitor sleep/wake events.
 - **Shared Config Permissions:** Granted `Users` Modify permissions on `C:\ProgramData\LG-CEC-Companion` during service installation so non-admin GUI saves always sync to the service config.

@@ -31,6 +31,11 @@ pub fn create_egui_icon() -> eframe::egui::IconData {
 }
 
 pub fn create_tray() -> Result<TrayHandle, String> {
+    #[cfg(target_os = "linux")]
+    {
+        gtk::init().map_err(|e| format!("GTK init failed: {e}"))?;
+    }
+
     let menu = Menu::new();
     let open_item = MenuItem::new("Open Settings & Logs", true, None);
     let wake_item = MenuItem::new("Wake TV Now", true, None);

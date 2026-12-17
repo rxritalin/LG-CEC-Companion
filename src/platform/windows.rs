@@ -12,6 +12,15 @@ const PBT_APMSUSPEND: u32 = 0x0004;
 const PBT_APMRESUMESUSPEND: u32 = 0x0007;
 const PBT_APMRESUMEAUTOMATIC: u32 = 0x0012;
 const PBT_POWERSETTINGCHANGE: u32 = 0x8013;
+const WM_SYSCOMMAND: u32 = 0x0112;
+const SC_MONITORPOWER: usize = 0xF170;
+
+pub fn turn_off_displays() {
+    unsafe {
+        let hwnd_broadcast = 0xFFFFusize as HWND;
+        PostMessageW(hwnd_broadcast, WM_SYSCOMMAND, SC_MONITORPOWER, 2);
+    }
+}
 use windows_sys::Win32::System::Registry::{
     RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
     HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_SZ,
@@ -160,6 +169,7 @@ impl Drop for ListenerHandle {
 struct WindowCtx {
     controller: CompanionController,
     power_notify: isize,
+    service_handles_cec: bool,
 }
 
 unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -171,7 +181,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
     if !ptr.is_null() {
         let ctx = &mut *ptr;
         match msg {
-            WM_POWERBROADCAST => {
+            WM_POWERBROADCAST if !ctx.service_handles_cec => {
                 match wparam as u32 {
                     PBT_APMSUSPEND => {
                         ctx.controller.log("Win32 event: PBT_APMSUSPEND (PC sleeping)");
@@ -209,17 +219,32 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             }
             WM_WTSSESSION_CHANGE => {
                 if wparam as u32 == WTS_SESSION_LOCK {
-                    ctx.controller.log("Win32 event: Session LOCKED");
-                    let ctrl = ctx.controller.clone();
-                    std::thread::spawn(move || ctrl.handle_event(PowerEvent::SessionLock));
-                } else if wparam as u32 == WTS_SESSION_UNLOCK {
+                    let sleep_displays = ctx
+                        .controller
+                        .state
+                        .lock()
+                        .map(|s| !s.paused && s.config.sleep_displays_on_lock)
+                        .unwrap_or(false);
+                    if sleep_displays {
+                        ctx.controller.log("Win32 event: Session LOCKED -> sleeping Windows displays in 2s");
+                        std::thread::spawn(|| {
+                            std::thread::sleep(std::time::Duration::from_secs(2));
+                            turn_off_displays();
+                        });
+                    }
+                    if !ctx.service_handles_cec {
+                        ctx.controller.log("Win32 event: Session LOCKED");
+                        let ctrl = ctx.controller.clone();
+                        std::thread::spawn(move || ctrl.handle_event(PowerEvent::SessionLock));
+                    }
+                } else if wparam as u32 == WTS_SESSION_UNLOCK && !ctx.service_handles_cec {
                     ctx.controller.log("Win32 event: Session UNLOCKED");
                     let ctrl = ctx.controller.clone();
                     std::thread::spawn(move || ctrl.handle_event(PowerEvent::SessionUnlock));
                 }
                 return 0;
             }
-            WM_QUERYENDSESSION => {
+            WM_QUERYENDSESSION if !ctx.service_handles_cec => {
                 ctx.controller.log("Win32 event: WM_QUERYENDSESSION (Shutdown/Logoff)");
                 ctx.controller.handle_event(PowerEvent::Shutdown);
                 return 1;
@@ -244,7 +269,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
     DefWindowProcW(hwnd, msg, wparam, lparam)
 }
 
-pub fn start_listener(controller: CompanionController) -> ListenerHandle {
+pub fn start_listener(controller: CompanionController, service_handles_cec: bool) -> ListenerHandle {
     let hwnd_atomic = Arc::new(AtomicIsize::new(0));
     let hwnd_clone = hwnd_atomic.clone();
 
@@ -284,16 +309,21 @@ pub fn start_listener(controller: CompanionController) -> ListenerHandle {
 
         if !hwnd.is_null() {
             hwnd_clone.store(hwnd as isize, Ordering::SeqCst);
-            let power_notify = RegisterPowerSettingNotification(
-                hwnd as HANDLE,
-                &GUID_CONSOLE_DISPLAY_STATE,
-                DEVICE_NOTIFY_WINDOW_HANDLE,
-            );
+            let power_notify = if service_handles_cec {
+                0
+            } else {
+                RegisterPowerSettingNotification(
+                    hwnd as HANDLE,
+                    &GUID_CONSOLE_DISPLAY_STATE,
+                    DEVICE_NOTIFY_WINDOW_HANDLE,
+                )
+            };
             WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
 
             let ctx = Box::new(WindowCtx {
                 controller,
                 power_notify,
+                service_handles_cec,
             });
             windows_sys::Win32::UI::WindowsAndMessaging::SetWindowLongPtrW(
                 hwnd,

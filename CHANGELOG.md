@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.1.0-beta.9 (2026-12-16)
+- **Windows Lock-to-Display-Sleep Sync:** Added optional **"Put Windows displays to sleep when Session is Locked (2s delay)"** setting in **Power & Triggers** (`SC_MONITORPOWER = 2` from the user-session Tray app, even when `LGCECCompanionService` is running) so locking Windows puts all displays into official `DisplayOff` state and moving the mouse/tapping a key reliably triggers `DisplayOn` to wake the TV.
+
 ## v0.1.0-beta.8 (2026-12-16)
 - **Windows Service Display Wake Hardening:** Registered both `GUID_CONSOLE_DISPLAY_STATE` and `GUID_MONITOR_POWER_ON` in `LGCECCompanionService`, added automatic 1.5s retry on Wake network errors (for PC resume), and added service diagnostic logging (`C:\ProgramData\LG-CEC-Companion\service.log`).
 - **Linux `systemd` System Service:** Added `lg-cec-companion.service` (`src/platform/linux_service.rs`) with one-click **Install & Start Service** / **Uninstall Service** in **Power & Triggers** (via `pkexec`), supporting both `.deb` (`/usr/bin/lg-cec-companion`) and `.AppImage` (Arch, Fedora, Ubuntu, Zorin OS) for pre-login cold-boot wake, suspend/resume, and shutdown.

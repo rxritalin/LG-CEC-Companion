@@ -137,12 +137,8 @@ fn main() -> eframe::Result<()> {
         controller.log(&format!("Started LG-CEC-Companion (target: {})", config.base_url()));
     }
 
-    // On Linux, the user-session listener still handles Display DPMS & Lock Screen even when the systemd service is running.
-    let _power_listener = if cfg!(target_os = "linux") || !service_active {
-        Some(platform::start_power_listener(controller.clone()))
-    } else {
-        None
-    };
+    // Keep the user-session listener active on Windows too (in lock-display-only mode when service is running)
+    let _power_listener = Some(platform::start_power_listener(controller.clone(), service_active));
 
     // Background idle watcher + initial boot wake (skipped if Windows Service handles it)
     if !service_active {

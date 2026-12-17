@@ -41,8 +41,16 @@ pub fn restore_main_window() {
     imp::restore_main_window();
 }
 
-pub fn start_power_listener(controller: CompanionController) -> PowerListenerHandle {
-    PowerListenerHandle(imp::start_listener(controller))
+pub fn start_power_listener(controller: CompanionController, service_handles_cec: bool) -> PowerListenerHandle {
+    #[cfg(target_os = "windows")]
+    {
+        PowerListenerHandle(imp::start_listener(controller, service_handles_cec))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = service_handles_cec;
+        PowerListenerHandle(imp::start_listener(controller))
+    }
 }
 
 pub struct PowerListenerHandle(#[allow(dead_code)] imp::ListenerHandle);

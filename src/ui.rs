@@ -625,6 +625,11 @@ impl CompanionApp {
             ui.checkbox(&mut self.draft.sleep_on_suspend, "Sleep TV when PC goes to Sleep / Hibernate");
             ui.checkbox(&mut self.draft.sleep_on_shutdown, "Sleep TV when PC Shuts Down / Logs Off");
             ui.checkbox(&mut self.draft.sleep_on_lock, "Sleep TV when Session is Locked");
+            #[cfg(target_os = "windows")]
+            ui.checkbox(
+                &mut self.draft.sleep_displays_on_lock,
+                "Put Windows displays to sleep when Session is Locked (2s delay, keeps Display On/Off in sync)",
+            );
             ui.checkbox(&mut self.draft.wake_on_unlock, "Wake TV when Session is Unlocked");
 
             ui.add_space(10.0);

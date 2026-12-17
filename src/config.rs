@@ -27,6 +27,7 @@ pub struct AppConfig {
     pub sleep_on_suspend: bool,
     pub sleep_on_shutdown: bool,
     pub sleep_on_lock: bool,
+    pub sleep_displays_on_lock: bool,
     pub wake_on_unlock: bool,
 
     pub idle_timeout_minutes: u32,
@@ -59,6 +60,7 @@ impl Default for AppConfig {
             sleep_on_suspend: true,
             sleep_on_shutdown: true,
             sleep_on_lock: false,
+            sleep_displays_on_lock: false,
             wake_on_unlock: false,
             idle_timeout_minutes: 0,
             debounce_seconds: 2.0,

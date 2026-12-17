@@ -641,12 +641,12 @@ impl CompanionApp {
             ui.checkbox(&mut self.draft.start_with_windows, "Start Tray UI on OS Login");
             ui.checkbox(&mut self.draft.start_minimized, "Start minimized to system tray");
 
-            #[cfg(target_os = "windows")]
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
             {
                 ui.add_space(10.0);
                 ui.separator();
                 ui.add_space(6.0);
-                ui.label(egui::RichText::new("Windows Service (Wakes TV at Login Screen)").strong());
+                ui.label(egui::RichText::new("System Service (Wakes TV at Login Screen)").strong());
                 let svc_installed = *self.service_installed.lock().unwrap();
                 ui.horizontal(|ui| {
                     if svc_installed {

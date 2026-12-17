@@ -129,11 +129,17 @@ impl AppConfig {
     }
 
     pub fn service_config_path() -> PathBuf {
-        if let Some(pd) = std::env::var_os("PROGRAMDATA") {
-            PathBuf::from(pd).join("LG-CEC-Companion").join("config.json")
-        } else {
-            Self::default_path()
+        #[cfg(target_os = "windows")]
+        {
+            if let Some(pd) = std::env::var_os("PROGRAMDATA") {
+                return PathBuf::from(pd).join("LG-CEC-Companion").join("config.json");
+            }
         }
+        #[cfg(target_os = "linux")]
+        {
+            return PathBuf::from("/etc/lg-cec-companion/config.json");
+        }
+        Self::default_path()
     }
 
     pub fn load_for_service() -> Self {

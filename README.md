@@ -10,7 +10,7 @@ For uses of LG TV's this allows you to cut off LG's invasive snooping by complet
 ## Platform Status
 
 - **Windows:** Tested and working (includes standalone single-file `.exe`, embedded firmware flasher, System Tray, and **Windows Service** for waking the TV at the login screen).
-- **Linux (Zorin OS / Ubuntu / Other Distros):** Packaged as **`.deb`** (1-click GUI install on Zorin OS/Ubuntu/Debian) and **`.AppImage`** (universal across distros), **not yet tested** on live hardware.
+- **Linux (Zorin OS / Ubuntu / Arch / Fedora):** Tested on Zorin OS! Packaged as **`.deb`** (1-click GUI install with automatic `udev` USB serial rules) and **`.AppImage`** (universal across distros), with **`systemd` system service** support for pre-login boot wake and GNOME `Mutter.DisplayConfig` lock-screen display wake.
 - **macOS:** Implemented via `ioreg`/LaunchAgents, **not yet tested** on live hardware.
 
 ---

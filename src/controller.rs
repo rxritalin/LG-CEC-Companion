@@ -150,7 +150,12 @@ impl CompanionController {
         }
 
         self.log(&format!("Sending TV Wake ({reason})..."));
-        let res = self.client.lock().unwrap().wake_tv();
+        let mut res = self.client.lock().unwrap().wake_tv();
+        if !res.ok {
+            // Brief retry in case network interface is still coming up after sleep/resume
+            std::thread::sleep(Duration::from_millis(1500));
+            res = self.client.lock().unwrap().wake_tv();
+        }
         if let Ok(mut st) = self.state.lock() {
             st.connected = Some(res.ok);
             if res.ok {

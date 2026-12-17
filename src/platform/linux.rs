@@ -105,34 +105,70 @@ pub fn start_listener(controller: CompanionController) -> ListenerHandle {
     let stop = Arc::new(AtomicBool::new(false));
     let children = Arc::new(std::sync::Mutex::new(Vec::new()));
 
+    // Only monitor logind in user session if the system systemd service is not already handling it
+    if !crate::platform::is_service_running() {
+        spawn_monitor(
+            &[
+                "monitor",
+                "--system",
+                "--dest",
+                "org.freedesktop.login1",
+                "--object-path",
+                "/org/freedesktop/login1",
+            ],
+            stop.clone(),
+            children.clone(),
+            controller.clone(),
+            |ctrl, line| {
+                if line.contains("PrepareForSleep") {
+                    if line.contains("(true,)") {
+                        ctrl.log("Linux event: PrepareForSleep(true)");
+                        ctrl.handle_event(PowerEvent::Suspend);
+                    } else if line.contains("(false,)") {
+                        ctrl.log("Linux event: PrepareForSleep(false)");
+                        ctrl.handle_event(PowerEvent::Resume);
+                    }
+                } else if line.contains("PrepareForShutdown") && line.contains("(true,)") {
+                    ctrl.log("Linux event: PrepareForShutdown(true)");
+                    ctrl.handle_event(PowerEvent::Shutdown);
+                }
+            },
+        );
+    }
+
+    // GNOME / Zorin OS Display DPMS PowerSaveMode (fires on mouse move / key tap even on Lock Screen!)
     spawn_monitor(
         &[
             "monitor",
-            "--system",
+            "--session",
             "--dest",
-            "org.freedesktop.login1",
+            "org.gnome.Mutter.DisplayConfig",
             "--object-path",
-            "/org/freedesktop/login1",
+            "/org/gnome/Mutter/DisplayConfig",
         ],
         stop.clone(),
         children.clone(),
         controller.clone(),
         |ctrl, line| {
-            if line.contains("PrepareForSleep") {
-                if line.contains("(true,)") {
-                    ctrl.log("Linux event: PrepareForSleep(true)");
-                    ctrl.handle_event(PowerEvent::Suspend);
-                } else if line.contains("(false,)") {
-                    ctrl.log("Linux event: PrepareForSleep(false)");
-                    ctrl.handle_event(PowerEvent::Resume);
+            if line.contains("PowerSaveMode") {
+                if line.contains("<int32 0>") || line.contains("<0>") {
+                    ctrl.log("Linux event: Mutter DisplayConfig PowerSaveMode=0 (Display ON)");
+                    ctrl.handle_event(PowerEvent::DisplayOn);
+                } else if line.contains("<int32 1>")
+                    || line.contains("<int32 2>")
+                    || line.contains("<int32 3>")
+                    || line.contains("<1>")
+                    || line.contains("<2>")
+                    || line.contains("<3>")
+                {
+                    ctrl.log("Linux event: Mutter DisplayConfig PowerSaveMode>0 (Display OFF)");
+                    ctrl.handle_event(PowerEvent::DisplayOff);
                 }
-            } else if line.contains("PrepareForShutdown") && line.contains("(true,)") {
-                ctrl.log("Linux event: PrepareForShutdown(true)");
-                ctrl.handle_event(PowerEvent::Shutdown);
             }
         },
     );
 
+    // GNOME ScreenSaver (Session Lock / Unlock)
     spawn_monitor(
         &[
             "monitor",
@@ -144,16 +180,40 @@ pub fn start_listener(controller: CompanionController) -> ListenerHandle {
         ],
         stop.clone(),
         children.clone(),
+        controller.clone(),
+        |ctrl, line| {
+            if line.contains("ActiveChanged") {
+                if line.contains("(true,)") {
+                    ctrl.log("Linux event: GNOME ScreenSaver Locked");
+                    ctrl.handle_event(PowerEvent::SessionLock);
+                } else if line.contains("(false,)") {
+                    ctrl.log("Linux event: GNOME ScreenSaver Unlocked");
+                    ctrl.handle_event(PowerEvent::SessionUnlock);
+                }
+            }
+        },
+    );
+
+    // Freedesktop ScreenSaver (KDE Plasma / XFCE / Cinnamon / Arch fallback)
+    spawn_monitor(
+        &[
+            "monitor",
+            "--session",
+            "--dest",
+            "org.freedesktop.ScreenSaver",
+            "--object-path",
+            "/org/freedesktop/ScreenSaver",
+        ],
+        stop.clone(),
+        children.clone(),
         controller,
         |ctrl, line| {
             if line.contains("ActiveChanged") {
                 if line.contains("(true,)") {
-                    ctrl.log("Linux event: ScreenSaver Active");
-                    ctrl.handle_event(PowerEvent::DisplayOff);
+                    ctrl.log("Linux event: Freedesktop ScreenSaver Active");
                     ctrl.handle_event(PowerEvent::SessionLock);
                 } else if line.contains("(false,)") {
-                    ctrl.log("Linux event: ScreenSaver Inactive");
-                    ctrl.handle_event(PowerEvent::DisplayOn);
+                    ctrl.log("Linux event: Freedesktop ScreenSaver Inactive");
                     ctrl.handle_event(PowerEvent::SessionUnlock);
                 }
             }

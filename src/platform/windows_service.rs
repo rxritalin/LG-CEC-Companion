@@ -27,6 +27,24 @@ const GUID_CONSOLE_DISPLAY_STATE: GUID = GUID {
     data3: 0x47A0,
     data4: [0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47],
 };
+const GUID_MONITOR_POWER_ON: GUID = GUID {
+    data1: 0x02731015,
+    data2: 0x4510,
+    data3: 0x4526,
+    data4: [0x99, 0xE6, 0xE5, 0xA1, 0x7E, 0xBD, 0x1A, 0xEA],
+};
+
+fn log_service(msg: &str) {
+    use std::io::Write;
+    let log_path = AppConfig::service_config_path()
+        .parent()
+        .map(|p| p.join("service.log"))
+        .unwrap_or_else(|| std::path::PathBuf::from("service.log"));
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(log_path) {
+        let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
+        let _ = writeln!(f, "[{stamp}] {msg}");
+    }
+}
 
 pub const SERVICE_NAME: &str = "LGCECCompanionService";
 
@@ -67,19 +85,38 @@ fn service_main(_arguments: Vec<OsString>) {
                         std::thread::spawn(move || c.handle_event(PowerEvent::Resume));
                     }
                     PowerEventParam::PowerSettingChange(setting) => {
-                        if let PowerBroadcastSetting::ConsoleDisplayState(state) = setting {
-                            use windows_service::service::DisplayState;
-                            match state {
-                                DisplayState::Off => {
-                                    let c = ctrl_handler.clone();
-                                    std::thread::spawn(move || c.handle_event(PowerEvent::DisplayOff));
+                        match setting {
+                            PowerBroadcastSetting::ConsoleDisplayState(state) => {
+                                use windows_service::service::DisplayState;
+                                log_service(&format!("PowerEvent: ConsoleDisplayState({state:?})"));
+                                match state {
+                                    DisplayState::Off => {
+                                        let c = ctrl_handler.clone();
+                                        std::thread::spawn(move || c.handle_event(PowerEvent::DisplayOff));
+                                    }
+                                    DisplayState::On => {
+                                        let c = ctrl_handler.clone();
+                                        std::thread::spawn(move || c.handle_event(PowerEvent::DisplayOn));
+                                    }
+                                    _ => {}
                                 }
-                                DisplayState::On => {
-                                    let c = ctrl_handler.clone();
-                                    std::thread::spawn(move || c.handle_event(PowerEvent::DisplayOn));
-                                }
-                                _ => {}
                             }
+                            PowerBroadcastSetting::MonitorPowerOn(state) => {
+                                use windows_service::service::MonitorState;
+                                log_service(&format!("PowerEvent: MonitorPowerOn({state:?})"));
+                                match state {
+                                    MonitorState::Off => {
+                                        let c = ctrl_handler.clone();
+                                        std::thread::spawn(move || c.handle_event(PowerEvent::DisplayOff));
+                                    }
+                                    MonitorState::On => {
+                                        let c = ctrl_handler.clone();
+                                        std::thread::spawn(move || c.handle_event(PowerEvent::DisplayOn));
+                                    }
+                                    _ => {}
+                                }
+                            }
+                            _ => {}
                         }
                     }
                     _ => {}
@@ -108,13 +145,26 @@ fn service_main(_arguments: Vec<OsString>) {
         return;
     };
 
-    let power_notify = unsafe {
+    let power_notify_console = unsafe {
         RegisterPowerSettingNotification(
             handle.as_raw_handle() as HANDLE,
             &GUID_CONSOLE_DISPLAY_STATE,
             DEVICE_NOTIFY_SERVICE_HANDLE,
         )
     };
+    let power_notify_monitor = unsafe {
+        RegisterPowerSettingNotification(
+            handle.as_raw_handle() as HANDLE,
+            &GUID_MONITOR_POWER_ON,
+            DEVICE_NOTIFY_SERVICE_HANDLE,
+        )
+    };
+    log_service(&format!(
+        "Service started (target={}, console_notify={}, monitor_notify={})",
+        config.base_url(),
+        power_notify_console != 0,
+        power_notify_monitor != 0
+    ));
 
     let _ = handle.set_service_status(ServiceStatus {
         service_type: ServiceType::OWN_PROCESS,
@@ -150,11 +200,17 @@ fn service_main(_arguments: Vec<OsString>) {
         }
     }
 
-    if power_notify != 0 {
+    if power_notify_console != 0 {
         unsafe {
-            UnregisterPowerSettingNotification(power_notify);
+            UnregisterPowerSettingNotification(power_notify_console);
         }
     }
+    if power_notify_monitor != 0 {
+        unsafe {
+            UnregisterPowerSettingNotification(power_notify_monitor);
+        }
+    }
+    log_service("Service stopped");
 
     let _ = handle.set_service_status(ServiceStatus {
         service_type: ServiceType::OWN_PROCESS,

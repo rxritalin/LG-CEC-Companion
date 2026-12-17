@@ -10,6 +10,8 @@ use windows as imp;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
+mod linux_service;
+#[cfg(target_os = "linux")]
 use linux as imp;
 
 #[cfg(target_os = "macos")]
@@ -48,34 +50,40 @@ pub struct PowerListenerHandle(#[allow(dead_code)] imp::ListenerHandle);
 #[cfg(target_os = "windows")]
 pub use windows_service::{
     install_service_direct, is_service_installed, is_service_running, request_install_service,
-    request_uninstall_service, run_windows_service, uninstall_service_direct,
+    request_uninstall_service, run_windows_service as run_system_service, uninstall_service_direct,
 };
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "linux")]
+pub use linux_service::{
+    install_service_direct, is_service_installed, is_service_running, request_install_service,
+    request_uninstall_service, run_system_service, uninstall_service_direct,
+};
+
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
 pub fn is_service_installed() -> bool {
     false
 }
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
 pub fn is_service_running() -> bool {
     false
 }
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
 pub fn request_install_service() -> Result<String, String> {
-    Err("Windows Service is only supported on Windows.".into())
+    Err("System service is currently supported on Windows and Linux.".into())
 }
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
 pub fn request_uninstall_service() -> Result<String, String> {
-    Err("Windows Service is only supported on Windows.".into())
+    Err("System service is currently supported on Windows and Linux.".into())
 }
-#[cfg(not(target_os = "windows"))]
-pub fn run_windows_service() -> Result<(), String> {
-    Err("Windows Service is only supported on Windows.".into())
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+pub fn run_system_service() -> Result<(), String> {
+    Err("System service is currently supported on Windows and Linux.".into())
 }
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
 pub fn install_service_direct() -> Result<String, String> {
-    Err("Windows Service is only supported on Windows.".into())
+    Err("System service is currently supported on Windows and Linux.".into())
 }
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
 pub fn uninstall_service_direct() -> Result<String, String> {
-    Err("Windows Service is only supported on Windows.".into())
+    Err("System service is currently supported on Windows and Linux.".into())
 }

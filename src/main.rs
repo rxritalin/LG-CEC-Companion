@@ -74,7 +74,7 @@ fn main() -> eframe::Result<()> {
     let cli = Cli::parse();
 
     if cli.service {
-        if let Err(e) = platform::run_windows_service() {
+        if let Err(e) = platform::run_system_service() {
             eprintln!("{e}");
             std::process::exit(1);
         }
@@ -132,15 +132,16 @@ fn main() -> eframe::Result<()> {
     let controller = CompanionController::new(config.clone());
     let service_active = platform::is_service_running();
     if service_active {
-        controller.log("Windows Service is running — service handles boot/sleep/wake events.");
+        controller.log("System service is running — service handles boot/sleep/wake events.");
     } else {
         controller.log(&format!("Started LG-CEC-Companion (target: {})", config.base_url()));
     }
 
-    let _power_listener = if service_active {
-        None
-    } else {
+    // On Linux, the user-session listener still handles Display DPMS & Lock Screen even when the systemd service is running.
+    let _power_listener = if cfg!(target_os = "linux") || !service_active {
         Some(platform::start_power_listener(controller.clone()))
+    } else {
+        None
     };
 
     // Background idle watcher + initial boot wake (skipped if Windows Service handles it)

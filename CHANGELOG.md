@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.0-beta.8 (2026-12-16)
+- **Windows Service Display Wake Hardening:** Registered both `GUID_CONSOLE_DISPLAY_STATE` and `GUID_MONITOR_POWER_ON` in `LGCECCompanionService`, added automatic 1.5s retry on Wake network errors (for PC resume), and added service diagnostic logging (`C:\ProgramData\LG-CEC-Companion\service.log`).
+- **Linux `systemd` System Service:** Added `lg-cec-companion.service` (`src/platform/linux_service.rs`) with one-click **Install & Start Service** / **Uninstall Service** in **Power & Triggers** (via `pkexec`), supporting both `.deb` (`/usr/bin/lg-cec-companion`) and `.AppImage` (Arch, Fedora, Ubuntu, Zorin OS) for pre-login cold-boot wake, suspend/resume, and shutdown.
+- **Linux Lock-Screen Display Wake (DPMS):** Added `org.gnome.Mutter.DisplayConfig` (`PowerSaveMode`) monitoring in `src/platform/linux.rs` so moving the mouse or tapping a key on the Lock Screen wakes the TV immediately before unlocking, plus `org.freedesktop.ScreenSaver` for KDE/XFCE/Cinnamon distros.
+
 ## v0.1.0-beta.7 (2026-12-16)
 - **Multi-Stick Support (`esp-cec-######.local` & Auto-IP):** Renamed firmware hostname to `esp-cec` with `name_add_mac_suffix: true` so every SLWF-08 gets a unique mDNS hostname (`esp-cec-######.local`) and unique Home Assistant device identity.
 - **Auto-Detect Stick IP via Improv:** Parsed the stick's exact IP address from the Improv Wi-Fi `RPC_RESULT` response (`improv.rs`) and automatically saved that stick's IP in `SLWF-08 Host / IP` after flashing (`ui.rs`) so multiple PCs/TVs never collide.
